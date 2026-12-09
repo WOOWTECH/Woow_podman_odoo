@@ -25,8 +25,8 @@ import unittest
 REPO = Path(__file__).resolve().parents[1]
 # The engine release this package vendors: Woow_cockpit app-settings/VERSIONS. Upgrading the engine = copy
 # woow_app_settings.py and settings-stub.py again and change these lines together.
-ENGINE_VERSION = '2.0.1'
-ENGINE_SHA256 = 'ababc5b1831f264f85ff916592e119a922e6016a6ec5eee2c84cd2df1d8adff8'
+ENGINE_VERSION = '2.0.2'
+ENGINE_SHA256 = '49c82a84629b1a7680e39255a2cf834c35451d9f8f536c2e1964fefe59ce376d'
 STUB_SHA256 = '5c7bd0a37490c10aa7caccb4b031130f44470ad69c2fc964aa977aef7e020ee7'
 
 MANIFEST = json.loads((REPO / 'config/settings.json').read_text(encoding='utf-8'))
@@ -79,6 +79,7 @@ if tool == 'podman':
     record()
     if args[:2] == ['secret', 'inspect']:
         if args[-1] not in secrets:
+            print('Error: no secret with name or id: no such secret', file=sys.stderr)
             sys.exit(125)
         print(json.dumps([{'ID': 'f00d', 'Spec': {'Name': args[-1], 'Labels': secrets[args[-1]]}}]))
         sys.exit(0)

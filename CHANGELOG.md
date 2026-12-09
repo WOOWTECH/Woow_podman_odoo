@@ -10,6 +10,7 @@
   and the database filter, aligned with the Home Assistant add-on and PaaS. Saving writes
   `~/.config/odoo18/odoo18.env` and runs `scripts/install.sh` in the background; editing the file by hand
   works as before.
+- Settings engine 2.0.2 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by the tests): numbers beyond 2^53 are refused instead of failing the settings page; a podman failure shows a secret as unknown (`secret-unknown`) instead of not set, and clearing it is refused; apply checks the whole request and every env file it rewrites before the first secret is written, and a later failure says exactly what was stored (`partial`), which 重新套用 then applies; 重新套用 asks the run's confirmations again (`{"confirm": true}`). The tests' fake podman answers a missing secret with podman's own "no such secret" message.
 - New `WOOW_ODOO_LOG_LEVEL` (default `info`) is rendered into `odoo.conf`, and new `WOOW_ODOO_TZ` (default
   `UTC`) becomes `TZ` of the Odoo container. Odoo itself always runs in UTC and shows each user's own time
   zone. An env file without the two keys keeps the earlier values; the first install after this update
