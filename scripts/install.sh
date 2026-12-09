@@ -15,6 +15,7 @@
 #
 # Order: preflight -> env -> guards -> addons dir -> render -> dry-run -> pull -> image-account probe
 # -> secrets and odoo.conf secret -> install -> start the database -> start Odoo -> smoke.
+# The Cockpit settings page (config/settings.json) writes ~/.config/odoo18/odoo18.env and runs this script.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -48,6 +49,8 @@ ql_enable_linger
 ql_lock "$APP"
 # ---- 2. per-host settings ---------------------------------------------------------------------
 ql_env_ensure "$ENV_EXAMPLE" "$ENV_FILE"
+# The Cockpit settings page (scripts/settings.py) finds this checkout through ~/.config/odoo18/package-dir.
+odoo_record_package_dir
 if [[ $QL_ENV_CREATED == 1 && $accept == 0 && ${#sets[@]} == 0 ]]; then
   ql_info "review $ENV_FILE, then run $0 again (or pass --accept-defaults)"
   exit 0
@@ -123,6 +126,8 @@ if [[ $dry == 0 ]]; then
 fi
 ql_secret_ensure odoo18-postgres-password random:44
 ql_secret_ensure odoo18-admin-password random:44
+# Optional SMTP password: a labelled placeholder until it is set on the settings page (never rendered).
+odoo_secret_placeholder odoo18-smtp-password
 tenant_cloud=$(ql_env_get WOOW_ODOO_TENANT_CLOUD False)
 if [[ $tenant_cloud == True ]]; then
   ql_secret_ensure odoo18-postgres-super-password random:44

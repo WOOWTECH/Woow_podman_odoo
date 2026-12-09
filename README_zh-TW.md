@@ -94,14 +94,16 @@ podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-admin-passw
 | `WOOW_ODOO_WORKERS`、`WOOW_ODOO_MAX_CRON_THREADS` | `0`、`1` | 網頁 worker 及排程執行緒；worker > 0 時入口將 WebSocket 轉到 8072。 |
 | `WOOW_ODOO_DB_MAXCONN`、`WOOW_ODOO_LIMIT_TIME_*`、`WOOW_ODOO_LIMIT_REQUEST` | 一般預設見設定範例 | 資料庫連線池與請求／排程時間上限；釘版租戶配置帶 PaaS tenant 值。 |
 | `WOOW_ODOO_DB_FILTER` | 空值 | 首次建庫後可設單一資料庫篩選，例如 `^odoo$`。 |
-| `WOOW_ODOO_EMAIL_FROM`、`WOOW_ODOO_SMTP_*` | 空值／埠 `587`／TLS `True` | 可選寄信設定；登入密碼放 Podman secret `odoo18-smtp-password`，不可寫入此設定檔。 |
+| `WOOW_ODOO_EMAIL_FROM`、`WOOW_ODOO_SMTP_*` | 空值／埠 `587`／STARTTLS `True` | 可選寄信設定；登入密碼放 Podman secret `odoo18-smtp-password`（設定頁會代為存入），不可寫入此設定檔。`WOOW_ODOO_SMTP_SSL=True` 是 Odoo 伺服器層的 `smtp_ssl`，代表 STARTTLS（通常搭配 587 埠）；465 埠的 SSL 直連請在 Odoo 的「外送郵件伺服器」設定。 |
+| `WOOW_ODOO_LOG_LEVEL` | `info` | Odoo 的 `log_level`：`info`、`warn`、`error`、`critical` 或 `debug`。 |
+| `WOOW_ODOO_TZ` | `UTC` | Odoo 容器的系統時區（`TZ`）。Odoo 本身一律以 UTC 運作與儲存時間，畫面依每位使用者在「偏好設定」選的時區顯示；這個值只影響容器內其他程式的時間。 |
 | `WOOW_ODOO_ADDONS_DIR` | `%h/.local/share/odoo18/addons` | 以唯讀掛載到 `/mnt/extra-addons` 的主機目錄；`%h` 是你的家目錄。 |
 | `WOOW_ODOO_LIST_DB` | `True` | 資料庫建立完成後可設為 `False` 隱藏資料庫管理介面。 |
 | `WOOW_ODOO_DEFAULT_DB` | 空值 | 可選首次自動建立的資料庫名稱；需與 `WOOW_ODOO_ADMIN_LOGIN` 一起設定。 |
 | `WOOW_ODOO_ADMIN_LOGIN` | 空值 | 首位管理員登入名，隨機密碼存入 Podman secret。 |
 | `WOOW_ODOO_LANG` | `zh_TW` | 首次建庫語言。 |
 
-其他設定（workers、記憶體上限、`proxy_mode` 等）在 `config/odoo.conf.template`。編輯樣板後執行
+其他設定（記憶體上限、`proxy_mode` 等）在 `config/odoo.conf.template`。編輯樣板後執行
 `scripts/install.sh`，conf secret 會重新算出並重啟 Odoo。
 模組路徑同時包含映像內的 `/opt/woow/addons`、`/opt/woow/ha-addons` 與主機唯讀掛載的 `/mnt/extra-addons`；預設官方映像沒有前兩者。
 首次自動建庫只接受 `WOOW_ODOO_BIND=127.0.0.1`、`WOOW_ODOO_LIST_DB=True`。安裝器會保留已完成初始化的資料庫，
@@ -151,7 +153,7 @@ podman exec odoo18-web odoo -c /etc/odoo/odoo.conf -d <資料庫> -u <模組> --
 | `odoo18-admin-password` | Odoo 主控（資料庫管理）密碼 | 不掛載，只算進 conf |
 | `odoo18-odoo-conf` | 算好的 `/etc/odoo/odoo.conf` | 唯讀掛載，擁有者 `odoo`、權限 0400 |
 | `odoo18-gateway-conf` | 可選 nginx 設定 | 唯讀掛載於入口容器 |
-| `odoo18-smtp-password` | 可選 SMTP 登入密碼 | 設定 SMTP 使用者時才算進 Odoo 的私有設定 |
+| `odoo18-smtp-password` | 可選 SMTP 登入密碼；尚未設定時是標籤 `io.woowtech.placeholder=true` 的隨機佔位值 | 設定 SMTP 使用者時才算進 Odoo 的私有設定；佔位值永遠不會 |
 
 以 `scripts/rotate-secrets.sh --db` 或 `--admin` 輪替。`--db` 會修改 PostgreSQL 的角色密碼、取代 secret、
 重新算出 conf 並重啟 Odoo，全程不把密碼放進指令列。若要自訂值，請在私人終端機執行：
@@ -160,6 +162,17 @@ podman exec odoo18-web odoo -c /etc/odoo/odoo.conf -d <資料庫> -u <模組> --
 read -rs -p 'new master password: ' p; printf '%s' "$p" | podman secret create --replace odoo18-admin-password -; unset p
 scripts/install.sh
 ```
+
+### 設定頁（Cockpit）
+
+Cockpit「工具 → 應用軟體 → Odoo → 設定」顯示 `config/settings.json` 裡的設定：時區、記錄等級、寄信
+（寄件人、SMTP 伺服器、埠、STARTTLS、帳號與密碼），以及「進階」裡的工作行程數、排程執行緒數、時間與請求上限、
+列出資料庫與資料庫篩選。每次安裝都會把這份 checkout 的位置寫進 `~/.config/odoo18/package-dir`，設定頁以你的身分
+（不是 root）從那裡執行 `scripts/settings.py`。儲存時會寫入 `~/.config/odoo18/odoo18.env`（SMTP 密碼存進
+`odoo18-smtp-password` secret，不寫進檔案，也不會顯示），並在背景執行 `scripts/install.sh` 重新算出 `odoo.conf`、
+重新啟動 Odoo；頁面會顯示進度與紀錄的最後幾行。直接編輯設定檔再執行 `scripts/install.sh` 的做法照舊可用。
+主控密碼仍用 `scripts/rotate-secrets.sh` 管理。設定頁本身隨 Cockpit 套件（Woow_cockpit）提供；
+`scripts/lib/woow_app_settings.py` 是它共用的設定引擎，原樣複製、不可修改。
 
 ## 驗證
 
@@ -331,6 +344,8 @@ secret store。遷移備份請保留到確認無虞為止。
 quadlet/                      帶 @@VAR@@ 標記的 Quadlet 單元；quadlet/render-vars 為白名單
 config/odoo18.env.example     ~/.config/odoo18/odoo18.env 的範本
 config/odoo.conf.template     算進 odoo18-odoo-conf secret（不落地）
+config/settings.json          Cockpit 設定頁的欄位清單（協定 v2）
+scripts/settings.py           設定頁執行的程式；只負責啟動下方的設定引擎
 scripts/install.sh            安裝／更新，也是「套用我的變更」指令
 scripts/upgrade.sh            備份、單元快照、安裝、pgvector 更新、smoke、失敗回復
 scripts/backup.sh restore.sh  經驗證的封存檔；另有 validate-backup.py、make-roles-idempotent.py
@@ -338,9 +353,9 @@ scripts/rotate-secrets.sh     輪替資料庫與主控密碼
 scripts/migrate-legacy.sh     沿用執行中的 compose 部署；含 --rollback、--status
 scripts/legacy-helpers.sh     migrate-legacy.sh 專用的輔助函式（刻意不放進 common.sh，後者在四個
                               倉庫之間的設定區塊以下是逐位元組相同的）
-scripts/lib/                  內嵌的 quadlet-lib（請勿修改；CI 會檢查其雜湊）
+scripts/lib/                  內嵌的 quadlet-lib 與設定引擎 woow_app_settings.py（都請勿修改；CI 會檢查雜湊）
 tests/dryrun.sh               產生單元 + Quadlet 4.9.3 dry-run + systemd-analyze verify（CI 與本機）
-tests/run.sh                  驗證器、角色前處理與樣板的 Python 單元測試
+tests/run.sh                  驗證器、角色前處理、樣板與設定頁（tests/test_app_settings.py，不需 podman 與 systemd）的 Python 單元測試
 tests/migrate-model.sh        釘住遷移行為：兩條回復路徑、依賴順序、無資料庫的情況、沿用證明
                               （podman 與 systemctl 皆為測試替身）
 tests/smoke.sh                主機上的安裝後檢查

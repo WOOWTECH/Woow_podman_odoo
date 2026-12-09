@@ -8,5 +8,7 @@ DB_BOOTSTRAP_SECRET
 DB_VOLUME_NAME
 ODOO_PRESTART
 ODOO_GATEWAY_PUBLISH
+# Computed from WOOW_ODOO_TZ (default UTC), validated by scripts/render-args.sh:
+ODOO_TZ
 # Taken from ~/.config/odoo18/odoo18.env (validated by scripts/render-args.sh):
 WOOW_ODOO_ADDONS_DIR

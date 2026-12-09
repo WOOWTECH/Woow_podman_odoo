@@ -100,7 +100,9 @@ Re-running `install.sh` is safe: with nothing changed it restarts nothing and ke
 | `WOOW_ODOO_WORKERS`, `WOOW_ODOO_MAX_CRON_THREADS` | `0`, `1` | Odoo web workers and cron threads. Positive worker count enables the gateway's port 8072 WebSocket route. |
 | `WOOW_ODOO_DB_MAXCONN`, `WOOW_ODOO_LIMIT_TIME_*`, `WOOW_ODOO_LIMIT_REQUEST` | generic defaults in the example env | Database connection pool and Odoo request/cron time limits. The pinned tenant profile sets the PaaS tenant values. |
 | `WOOW_ODOO_DB_FILTER` | empty | Optional anchored single-database filter such as `^odoo$`; set after first-run creation. |
-| `WOOW_ODOO_EMAIL_FROM`, `WOOW_ODOO_SMTP_*` | empty / port `587` / TLS `True` | Optional outbound SMTP. Store an authentication password in Podman secret `odoo18-smtp-password`, never in this env file. |
+| `WOOW_ODOO_EMAIL_FROM`, `WOOW_ODOO_SMTP_*` | empty / port `587` / STARTTLS `True` | Optional outbound SMTP. Store an authentication password in Podman secret `odoo18-smtp-password` (the settings page does this), never in this env file. `WOOW_ODOO_SMTP_SSL=True` is Odoo's server-level `smtp_ssl`, which means STARTTLS (usually port 587); SSL on port 465 is set up in Odoo's Outgoing Mail Servers. |
+| `WOOW_ODOO_LOG_LEVEL` | `info` | Odoo `log_level`: `info`, `warn`, `error`, `critical` or `debug`. |
+| `WOOW_ODOO_TZ` | `UTC` | System time zone (`TZ`) of the Odoo container. Odoo itself always runs and stores times in UTC and shows each user's own time zone (Preferences); this changes the clock of other programs in the container. |
 | `WOOW_ODOO_ADDONS_DIR` | `%h/.local/share/odoo18/addons` | Host directory mounted read-only at `/mnt/extra-addons`. `%h` is your home. |
 | `WOOW_ODOO_LIST_DB` | `True` | `False` hides the database manager once your databases exist. |
 | `WOOW_ODOO_DEFAULT_DB` | empty | Optional first-run database name. With `WOOW_ODOO_ADMIN_LOGIN`, the installer creates it once through local XML-RPC. |
@@ -108,7 +110,7 @@ Re-running `install.sh` is safe: with nothing changed it restarts nothing and ke
 | `WOOW_ODOO_LANG` | `zh_TW` | Language for first-run database creation. |
 | `WOOW_ODOO_TENANT_CLOUD` | `False` | On a new tenant instance, require database `odoo`, verify C collation and pg_trgm/vector, then close the database manager. |
 
-Everything else (workers, memory limits, `proxy_mode`, ...) is in `config/odoo.conf.template`. Edit the
+Everything else (memory limits, `proxy_mode`, ...) is in `config/odoo.conf.template`. Edit the
 template, then run `scripts/install.sh`: the conf secret is re-rendered and Odoo restarts.
 The config includes `/opt/woow/addons` and `/opt/woow/ha-addons` for modules baked into a curated image and
 `/mnt/extra-addons` for host modules. The stock image has no `/opt/woow/addons` directory.
@@ -182,7 +184,7 @@ podman exec odoo18-web odoo -c /etc/odoo/odoo.conf -d <database> -u <module> --s
 | `odoo18-admin-password` | Odoo master (database-manager) password | not mounted; it is rendered into the conf |
 | `odoo18-odoo-conf` | the rendered `/etc/odoo/odoo.conf` | mounted read-only, owner `odoo`, mode 0400 |
 | `odoo18-gateway-conf` | optional nginx config | mounted read-only in the gateway |
-| `odoo18-smtp-password` | optional SMTP login password | rendered into the private Odoo config only when an SMTP user is configured |
+| `odoo18-smtp-password` | optional SMTP login password; until one is set, a random placeholder labelled `io.woowtech.placeholder=true` | rendered into the private Odoo config only when an SMTP user is configured; a placeholder never is |
 
 Rotate them with `scripts/rotate-secrets.sh --db` and/or `--admin`. `--db` changes the role password
 in PostgreSQL, replaces the secret, re-renders the conf and restarts Odoo, all without putting a
@@ -192,6 +194,19 @@ password on a command line. To set a value of your own, use a private terminal:
 read -rs -p 'new master password: ' p; printf '%s' "$p" | podman secret create --replace odoo18-admin-password -; unset p
 scripts/install.sh
 ```
+
+### Settings page (Cockpit)
+
+The Cockpit page *Tools → Applications → Odoo → Settings* shows the settings of `config/settings.json`:
+time zone, log level, outbound mail (sender, SMTP server, port, STARTTLS, login and password), and under
+*Advanced* the workers, cron threads, time and request limits, the database list and the database filter.
+Each install records this checkout in `~/.config/odoo18/package-dir`; the page runs `scripts/settings.py`
+from there as you (never as root). Saving writes `~/.config/odoo18/odoo18.env` (the SMTP password goes to
+the `odoo18-smtp-password` secret, never to the file, and is never shown) and runs `scripts/install.sh`
+in the background, which re-renders `odoo.conf` and restarts Odoo; the page shows the progress and the end
+of the log. Editing the env file by hand and running `scripts/install.sh` keeps working as before. The
+master password stays with `scripts/rotate-secrets.sh`. The page itself comes with the Cockpit package
+(Woow_cockpit); `scripts/lib/woow_app_settings.py` is its shared settings engine, copied unchanged.
 
 ## Verify
 
@@ -390,6 +405,8 @@ live in podman's secret store. Keep the migration backup until you are sure.
 quadlet/                      Quadlet units with @@VAR@@ tokens; quadlet/render-vars is the whitelist
 config/odoo18.env.example     template for ~/.config/odoo18/odoo18.env
 config/odoo.conf.template     rendered into the odoo18-odoo-conf secret (never onto disk)
+config/settings.json          the fields of the Cockpit settings page (protocol v2)
+scripts/settings.py           what the settings page runs; it only starts the engine below
 scripts/install.sh            install/update; also the "apply my changes" command
 scripts/upgrade.sh            backup, unit snapshot, install, pgvector update, smoke, rollback
 scripts/backup.sh restore.sh  validated archives; scripts/validate-backup.py, make-roles-idempotent.py
@@ -397,9 +414,11 @@ scripts/rotate-secrets.sh     rotate the database and master passwords
 scripts/migrate-legacy.sh     adopt a running compose deployment; --rollback, --status
 scripts/legacy-helpers.sh     the helpers migrate-legacy.sh uses (kept out of common.sh, which is
                               byte-identical across four repos below its settings block)
-scripts/lib/                  vendored quadlet-lib (do not edit; CI checks its hash)
+scripts/lib/                  vendored quadlet-lib and the settings engine woow_app_settings.py (do
+                              not edit either; CI checks their hashes)
 tests/dryrun.sh               render + Quadlet 4.9.3 dry-run + systemd-analyze verify (CI and local)
-tests/run.sh                  Python unit tests for the validator, the roles preparer and the template
+tests/run.sh                  Python unit tests for the validator, the roles preparer, the template and
+                              the settings page (tests/test_app_settings.py: no podman, no systemd)
 tests/migrate-model.sh        pins the migration: both rollback strategies, the dependency order, the
                               empty-database case, the adoption proof (podman/systemctl are shims)
 tests/smoke.sh                post-install checks on a host

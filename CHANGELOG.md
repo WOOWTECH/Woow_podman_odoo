@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Settings page (app settings protocol v2): `config/settings.json`, `scripts/settings.py` and the shared
+  engine `scripts/lib/woow_app_settings.py` 2.0.1 (copied unchanged from Woow_cockpit `app-settings/`,
+  pinned by its SHA-256 in `tests/test_app_settings.py`). The Cockpit page *Tools → Applications → Odoo →
+  Settings* shows the time zone, log level and outbound mail (sender, SMTP server, port, STARTTLS, login,
+  password), and under *Advanced* the workers, cron threads, time and request limits, the database list
+  and the database filter, aligned with the Home Assistant add-on and PaaS. Saving writes
+  `~/.config/odoo18/odoo18.env` and runs `scripts/install.sh` in the background; editing the file by hand
+  works as before.
+- New `WOOW_ODOO_LOG_LEVEL` (default `info`) is rendered into `odoo.conf`, and new `WOOW_ODOO_TZ` (default
+  `UTC`) becomes `TZ` of the Odoo container. Odoo itself always runs in UTC and shows each user's own time
+  zone. An env file without the two keys keeps the earlier values; the first install after this update
+  restarts Odoo once because `odoo.container` gains the `TZ` line.
+- `scripts/install.sh` records the checkout in `~/.config/odoo18/package-dir` for the settings page and
+  creates the optional `odoo18-smtp-password` secret as a random placeholder labelled
+  `io.woowtech.placeholder=true` when it does not exist; a placeholder is never rendered as the SMTP
+  password. `WOOW_ODOO_EMAIL_FROM` accepts every address character the page's e-mail field accepts.
+- Documentation: `WOOW_ODOO_SMTP_SSL=True` is Odoo's server-level `smtp_ssl`, which means STARTTLS
+  (usually port 587); SSL on port 465 is set up in Odoo's Outgoing Mail Servers.
 - Reconcile missing Podman network and volumes when their generated systemd oneshot units still
   report active after a Podman reset. The installer now recovers those resources before starting Odoo.
 - Accept an optional digest-pinned Odoo image for curated HA/PaaS module builds; include its

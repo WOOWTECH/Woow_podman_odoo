@@ -15,7 +15,7 @@ admin_passwd = @@ODOO_ADMIN_PASSWORD@@
 list_db = @@WOOW_ODOO_LIST_DB@@
 @@DB_NAME_LINE@@
 @@DB_FILTER_LINE@@
-log_level = info
+log_level = @@WOOW_ODOO_LOG_LEVEL@@
 ; Both werkzeug and the port 8072 longpolling logger include query strings in INFO request lines.
 ; Keep warnings/errors while omitting reset/signup/WebSocket request tokens.
 log_handler = werkzeug:WARNING,longpolling:WARNING

@@ -27,6 +27,9 @@ PublishPort=@@ODOO_PUBLISH@@:8069
 Volume=odoo-web-data.volume:/var/lib/odoo
 Volume=@@WOOW_ODOO_ADDONS_DIR@@:/mnt/extra-addons:ro,Z
 Secret=odoo18-odoo-conf,type=mount,target=/etc/odoo/odoo.conf,uid=100,gid=101,mode=0400
+# The container's system time zone (WOOW_ODOO_TZ, default UTC). Odoo itself always runs in UTC
+# (odoo/_monkeypatches sets TZ=UTC in its own process) and shows each user's own time zone.
+Environment=TZ=@@ODOO_TZ@@
 # /web/health answers without a database, so it checks the HTTP worker, not business data.
 HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:8069/web/health
 HealthInterval=15s
