@@ -25,8 +25,8 @@ import unittest
 REPO = Path(__file__).resolve().parents[1]
 # The engine release this package vendors: Woow_cockpit app-settings/VERSIONS. Upgrading the engine = copy
 # woow_app_settings.py and settings-stub.py again and change these lines together.
-ENGINE_VERSION = '2.0.3'
-ENGINE_SHA256 = '73664353794aa6557ec30abebe8d8fbcf9ce0d433766764e5d528d73a512aebe'
+ENGINE_VERSION = '2.0.4'
+ENGINE_SHA256 = '496c0dfbe182d2e13b663d3f78d11ef37b161eb131ac05338e9551f75a1d16b5'
 STUB_SHA256 = '5c7bd0a37490c10aa7caccb4b031130f44470ad69c2fc964aa977aef7e020ee7'
 
 MANIFEST = json.loads((REPO / 'config/settings.json').read_text(encoding='utf-8'))
@@ -56,6 +56,14 @@ if tool == 'systemctl':
     if words[0] == 'is-active':
         sys.exit(0 if words[-1] in state.get('active', []) else 3)
     if words[0] == 'show':
+        if '--property=LoadState' in words and '--property=ActiveState' in words:
+            if state.get('show_exit'):
+                sys.exit(state['show_exit'])
+            unit = words[1]
+            active = unit in state.get('active', [])
+            print('LoadState=' + ('loaded' if active else 'not-found'))
+            print('ActiveState=' + ('active' if active else 'inactive'))
+            sys.exit(0)
         prop = next(word.split('=', 1)[1] for word in words if word.startswith('--property='))
         unit = words[-1]
         if prop == 'LoadState':
