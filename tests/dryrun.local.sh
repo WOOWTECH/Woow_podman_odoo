@@ -51,6 +51,10 @@ check "tenant Odoo gate runs before every service start" has_line tenant-pinned 
 check "generic Odoo service has no tenant upgrade gate" bash -c \
   "! grep -q '^ExecStartPre=.*upgrade-gate.sh' '$WORK/example/out/odoo.container'"
 check "the database publishes no port" bash -c "! grep -q '^PublishPort=' '$WORK/example/out/odoo-db.container'"
+check "the container time zone defaults to UTC" has_line example odoo.container 'Environment=TZ=UTC'
+check "an env file without WOOW_ODOO_TZ keeps UTC" has_line tenant-pinned odoo.container 'Environment=TZ=UTC'
+check "the settings page's time zone is rendered" has_line fixture-settings odoo.container 'Environment=TZ=Asia/Taipei'
+check "only the Odoo container gets the time zone" bash -c "! grep -q '^Environment=TZ=' '$WORK/example/out/odoo-db.container'"
 check "no unit is named odoo18 (a legacy odoo18.service would shadow it)" \
   bash -c "! ls '$REPO'/quadlet | grep -qE '^odoo18\\.(container|service)$'"
 
@@ -60,7 +64,7 @@ conf_render() {
     POSTGRES_PASSWORD=db-dummy ODOO_ADMIN_PASSWORD=admin-dummy WOOW_ODOO_LIST_DB=True \
     WOOW_ODOO_WORKERS=2 WOOW_ODOO_MAX_CRON_THREADS=2 WOOW_ODOO_DB_MAXCONN=8 \
     WOOW_ODOO_LIMIT_TIME_CPU=60 WOOW_ODOO_LIMIT_TIME_REAL=120 \
-    WOOW_ODOO_LIMIT_TIME_REAL_CRON=600 WOOW_ODOO_LIMIT_REQUEST=65536 \
+    WOOW_ODOO_LIMIT_TIME_REAL_CRON=600 WOOW_ODOO_LIMIT_REQUEST=65536 WOOW_ODOO_LOG_LEVEL=warn \
     DB_NAME_LINE='db_name = odoo' DB_FILTER_LINE='dbfilter = ^odoo$' SMTP_LINES=''
 }
 conf=$( (conf_render) 2>/dev/null) || conf=''
@@ -73,6 +77,7 @@ check "the conf includes curated image and host addons" grep -qx \
 check "worker and cron counts render" bash -c "grep -qx 'workers = 2' <<<\"\$1\" && grep -qx 'max_cron_threads = 2' <<<\"\$1\"" _ "$conf"
 check "tenant database and timeout limits render" bash -c "grep -Fqx 'dbfilter = ^odoo$' <<<\"\$1\" && grep -Fqx 'db_maxconn = 8' <<<\"\$1\" && grep -Fqx 'limit_time_real_cron = 600' <<<\"\$1\"" _ "$conf"
 check "tenant database name renders" grep -Fqx 'db_name = odoo' <<<"$conf"
+check "the log level renders" grep -Fqx 'log_level = warn' <<<"$conf"
 
 # Exercise the installer's real config renderer. A fresh tenant must let init-db.py
 # create the database, or Odoo starts it first with the default admin/admin login.
@@ -92,6 +97,7 @@ render_tenant_conf() (
 render_tenant_conf "$tenant_env" "$WORK/tenant-first.conf"
 check "fresh tenant leaves db_name unset for controlled bootstrap" \
   bash -c "grep -Fqx 'list_db = True' '$WORK/tenant-first.conf' && ! grep -q '^db_name = ' '$WORK/tenant-first.conf'"
+check "an env file without WOOW_ODOO_LOG_LEVEL keeps log_level = info" grep -Fqx 'log_level = info' "$WORK/tenant-first.conf"
 sed -e 's/^WOOW_ODOO_LIST_DB=True/WOOW_ODOO_LIST_DB=False/' \
     -e 's/^WOOW_ODOO_DB_FILTER=.*/WOOW_ODOO_DB_FILTER=^odoo$/' \
     "$tenant_env" >"$WORK/tenant-locked.env"
@@ -129,6 +135,11 @@ reject "an unsafe database filter" WOOW_ODOO_DB_FILTER '.*'
 reject "an invalid database pool size" WOOW_ODOO_DB_MAXCONN 0
 reject "SMTP server config injection" WOOW_ODOO_SMTP_SERVER 'host;password=bad'
 reject "SMTP port overflow" WOOW_ODOO_SMTP_PORT 70000
+reject "an unknown log level" WOOW_ODOO_LOG_LEVEL verbose
+reject "a time zone with a blank" WOOW_ODOO_TZ 'Asia/Taipei x'
+reject "a time zone outside the zone database" WOOW_ODOO_TZ '../etc/localtime'
+reject "a time zone with a unit specifier" WOOW_ODOO_TZ 'Asia/%h'
+reject "a sender address with a blank" WOOW_ODOO_EMAIL_FROM 'Odoo <odoo@example.com>'
 gateway_bad=$WORK/bad-gateway-bypass.env
 sed -e 's/^WOOW_ODOO_GATEWAY_ENABLED=.*/WOOW_ODOO_GATEWAY_ENABLED=True/' \
     -e 's/^WOOW_ODOO_BIND=.*/WOOW_ODOO_BIND=all/' \

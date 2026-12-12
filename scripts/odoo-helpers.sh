@@ -70,13 +70,14 @@ odoo_check_db_volume_major() {
 # and store the result as the odoo18-odoo-conf secret (replaced only when it differs). Sets
 # QL_SECRET_CHANGED=1 when it changed, so the caller restarts odoo.service.
 odoo_render_conf_secret() {
-  local xt=0 db admin list workers cron db_name_line db_filter_line smtp_lines smtp_server smtp_user smtp_password ODOO_CONF
+  local xt=0 db admin list workers cron level db_name_line db_filter_line smtp_lines smtp_server smtp_user smtp_password ODOO_CONF
   [[ $- == *x* ]] && xt=1 && set +x
   db=$(app_secret_read odoo18-postgres-password || true)
   admin=$(app_secret_read odoo18-admin-password || true)
   list=$(ql_env_get WOOW_ODOO_LIST_DB True)
   workers=$(ql_env_get WOOW_ODOO_WORKERS 0)
   cron=$(ql_env_get WOOW_ODOO_MAX_CRON_THREADS 1)
+  level=$(ql_env_get WOOW_ODOO_LOG_LEVEL '')
   db_name_line=''
   # Setting db_name on the first start makes Odoo initialize the database itself with
   # its default admin/admin account, before init-db.py can set the requested login.
@@ -100,10 +101,12 @@ odoo_render_conf_secret() {
     smtp_lines+="smtp_ssl = $(ql_env_get WOOW_ODOO_SMTP_SSL True)"$'\n'
     if [[ -n $smtp_user ]]; then
       smtp_lines+="smtp_user = $smtp_user"$'\n'
-      smtp_password=$(app_secret_read odoo18-smtp-password || true)
+      # A placeholder (odoo_secret_placeholder) means nobody set a password: never render its value.
+      smtp_password=''
+      odoo_secret_is_placeholder odoo18-smtp-password || smtp_password=$(app_secret_read odoo18-smtp-password || true)
       if [[ -z $smtp_password || $smtp_password == *$'\n'* || $smtp_password == *$'\r'* ]]; then
         ((xt)) && set -x
-        ql_die 'SMTP user requires a nonempty, single-line Podman secret odoo18-smtp-password'
+        ql_die 'SMTP user requires an SMTP password: set it on the settings page, or store a single-line value in the Podman secret odoo18-smtp-password'
       fi
       smtp_lines+="smtp_password = $smtp_password"$'\n'
       smtp_password=''
@@ -121,6 +124,7 @@ odoo_render_conf_secret() {
     "WOOW_ODOO_LIMIT_TIME_REAL=$(ql_env_get WOOW_ODOO_LIMIT_TIME_REAL 1200)" \
     "WOOW_ODOO_LIMIT_TIME_REAL_CRON=$(ql_env_get WOOW_ODOO_LIMIT_TIME_REAL_CRON -1)" \
     "WOOW_ODOO_LIMIT_REQUEST=$(ql_env_get WOOW_ODOO_LIMIT_REQUEST 65536)" \
+    "WOOW_ODOO_LOG_LEVEL=${level:-info}" \
     "DB_NAME_LINE=$db_name_line" \
     "DB_FILTER_LINE=$db_filter_line" \
     "SMTP_LINES=$smtp_lines") || ODOO_CONF=''
@@ -136,6 +140,43 @@ odoo_render_conf_secret() {
   ODOO_CONF=''
   ((xt)) && set -x
   return 0
+}
+
+# ---- the settings page (config/settings.json, scripts/settings.py) -----------------------------------
+# odoo_record_package_dir: tell the Cockpit settings page where this checkout lives. Its helper reads
+# ~/.config/odoo18/package-dir (one absolute path, mode 0600) and runs scripts/settings.py from there.
+# Every install rewrites it, so the page follows a checkout that moved.
+odoo_record_package_dir() {
+  local dir=${ENV_FILE%/*}
+  [[ ${QL_DRY_RUN:-0} == 1 || ! -d $dir ]] && return 0
+  if ! { (umask 077 && printf '%s\n' "$REPO" >"$dir/package-dir.tmp") && mv -f -- "$dir/package-dir.tmp" "$dir/package-dir"; }; then
+    ql_die "cannot write $dir/package-dir"
+  fi
+}
+
+# odoo_secret_is_placeholder <name>: the secret only stands in for a value nobody has set yet (label
+# io.woowtech.placeholder=true, see odoo_secret_placeholder). Only its labels are read, never its value.
+odoo_secret_is_placeholder() {
+  [[ $(podman secret inspect --format '{{index .Spec.Labels "io.woowtech.placeholder"}}' "$1" 2>/dev/null) == true ]]
+}
+
+# odoo_secret_placeholder <name>: an optional secret that the settings page fills in (the SMTP password).
+# A podman secret cannot be empty, so until someone sets a value a random one labelled
+# io.woowtech.placeholder=true stands in: the settings page reports it as not set, odoo_render_conf_secret
+# ignores it, and setting a value on the page replaces it (podman secret create --replace). An existing
+# secret is kept. Either way it is recorded for uninstall --purge.
+odoo_secret_placeholder() {
+  local name=$1
+  if ! podman secret exists "$name" >/dev/null 2>&1; then
+    if [[ ${QL_DRY_RUN:-0} == 1 ]]; then
+      ql_info "[dry-run] would create the placeholder secret $name"
+      return 0
+    fi
+    head -c 32 /dev/urandom | base64 -w0 | podman secret create --label "io.woowtech.app=$APP" \
+      --label io.woowtech.placeholder=true "$name" - >/dev/null || ql_die "cannot create the placeholder secret $name"
+    ql_info "created the placeholder secret $name (set its value on the settings page)"
+  fi
+  ql_secret_ensure "$name" random:32
 }
 
 # Render a query-safe gateway configuration; its only variable is the Odoo websocket port.

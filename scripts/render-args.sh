@@ -5,7 +5,7 @@
 # render_args <envfile>: QL_ENV is already loaded from <envfile>; sets RENDER_ARGS=(KEY=VALUE...).
 # It also validates the values that are rendered straight from the env file, and dies on a bad one.
 render_args() {
-  local bind port addons prefix image db login lang gateway gateway_bind gateway_port workers cron smtp_port db_image db_filter value key db_user db_secret db_volume prestart unit_repo
+  local bind port addons prefix image db login lang gateway gateway_bind gateway_port workers cron smtp_port db_image db_filter value key db_user db_secret db_volume prestart unit_repo tz
   bind=$(ql_env_get WOOW_ODOO_BIND)
   ql_assert_match WOOW_ODOO_BIND "$bind" 'all|[0-9]{1,3}(\.[0-9]{1,3}){3}'
   port=$(ql_env_get WOOW_ODOO_PORT)
@@ -37,11 +37,21 @@ render_args() {
   value=$(ql_env_get WOOW_ODOO_LIMIT_TIME_REAL_CRON -1)
   ql_assert_match WOOW_ODOO_LIMIT_TIME_REAL_CRON "$value" '-1|[1-9][0-9]{0,6}'
   [[ $value == -1 ]] || ((value <= 1000000)) || ql_die 'cron time limit exceeds 1000000'
+  # The two keys added for the settings page: missing or empty means the earlier fixed values.
+  value=$(ql_env_get WOOW_ODOO_LOG_LEVEL '')
+  ql_assert_match WOOW_ODOO_LOG_LEVEL "${value:-info}" 'info|warn|error|critical|debug'
+  # An IANA zone name (UTC, Asia/Taipei, America/Argentina/Buenos_Aires, Etc/GMT+8). It is rendered into
+  # an Environment= line of odoo.container, so no blank, quote, '%' or '$' can reach the unit.
+  tz=$(ql_env_get WOOW_ODOO_TZ '')
+  tz=${tz:-UTC}
+  ql_assert_match WOOW_ODOO_TZ "$tz" '[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}'
   db_filter=$(ql_env_get WOOW_ODOO_DB_FILTER '')
   if [[ -n $db_filter ]]; then
     ql_assert_match WOOW_ODOO_DB_FILTER "$db_filter" '\^[a-z][a-z0-9_]{0,62}\$'
   fi
-  ql_assert_match WOOW_ODOO_EMAIL_FROM "$(ql_env_get WOOW_ODOO_EMAIL_FROM '')" '[A-Za-z0-9_.+@-]*'
+  # The local-part characters an e-mail address may use (the settings page's email type accepts the same
+  # set); never a blank, quote, ';', '%' or '$'.
+  ql_assert_match WOOW_ODOO_EMAIL_FROM "$(ql_env_get WOOW_ODOO_EMAIL_FROM '')" '[A-Za-z0-9.!#&*+/=?^_{|}~@-]*'
   ql_assert_match WOOW_ODOO_SMTP_SERVER "$(ql_env_get WOOW_ODOO_SMTP_SERVER '')" '[A-Za-z0-9.-]*'
   ql_assert_match WOOW_ODOO_SMTP_USER "$(ql_env_get WOOW_ODOO_SMTP_USER '')" '[A-Za-z0-9_.+@-]*'
   ql_assert_match WOOW_ODOO_SMTP_SSL "$(ql_env_get WOOW_ODOO_SMTP_SSL True)" 'True|False'
@@ -107,5 +117,5 @@ render_args() {
   RENDER_ARGS=("ODOO_PUBLISH=$prefix$port" "ODOO_IMAGE=$image" "DB_IMAGE=$db_image"
     "DB_BOOTSTRAP_USER=$db_user" "DB_BOOTSTRAP_SECRET=$db_secret" "DB_VOLUME_NAME=$db_volume"
     "ODOO_PRESTART=$prestart"
-    "ODOO_GATEWAY_PUBLISH=$gateway_bind$gateway_port")
+    "ODOO_GATEWAY_PUBLISH=$gateway_bind$gateway_port" "ODOO_TZ=$tz")
 }

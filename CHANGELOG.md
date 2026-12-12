@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Settings engine 2.0.4 candidate: refuse settings, actions and retries when systemd state cannot be confirmed, before writing settings or starting a job; pinned by SHA-256.
+
+- Settings engine 2.0.3 candidate (Woow_cockpit commit `07c1731e0087e78274d846d540e377fc8159e379`): bound replay checks the observed run ID under the settings lock; new run IDs include random entropy. Legacy unbound replay remains available to old clients.
+
+- Settings page (app settings protocol v2): `config/settings.json`, `scripts/settings.py` and the shared
+  engine `scripts/lib/woow_app_settings.py` 2.0.1 (copied unchanged from Woow_cockpit `app-settings/`,
+  pinned by its SHA-256 in `tests/test_app_settings.py`). The Cockpit page *Tools → Applications → Odoo →
+  Settings* shows the time zone, log level and outbound mail (sender, SMTP server, port, STARTTLS, login,
+  password), and under *Advanced* the workers, cron threads, time and request limits, the database list
+  and the database filter, aligned with the Home Assistant add-on and PaaS. Saving writes
+  `~/.config/odoo18/odoo18.env` and runs `scripts/install.sh` in the background; editing the file by hand
+  works as before.
+- Settings engine 2.0.2 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by the tests): numbers beyond 2^53 are refused instead of failing the settings page; a podman failure shows a secret as unknown (`secret-unknown`) instead of not set, and clearing it is refused; apply checks the whole request and every env file it rewrites before the first secret is written, and a later failure says exactly what was stored (`partial`), which 重新套用 then applies; 重新套用 asks the run's confirmations again (`{"confirm": true}`). The tests' fake podman answers a missing secret with podman's own "no such secret" message.
+- New `WOOW_ODOO_LOG_LEVEL` (default `info`) is rendered into `odoo.conf`, and new `WOOW_ODOO_TZ` (default
+  `UTC`) becomes `TZ` of the Odoo container. Odoo itself always runs in UTC and shows each user's own time
+  zone. An env file without the two keys keeps the earlier values; the first install after this update
+  restarts Odoo once because `odoo.container` gains the `TZ` line.
+- `scripts/install.sh` records the checkout in `~/.config/odoo18/package-dir` for the settings page and
+  creates the optional `odoo18-smtp-password` secret as a random placeholder labelled
+  `io.woowtech.placeholder=true` when it does not exist; a placeholder is never rendered as the SMTP
+  password. `WOOW_ODOO_EMAIL_FROM` accepts every address character the page's e-mail field accepts.
+- Documentation: `WOOW_ODOO_SMTP_SSL=True` is Odoo's server-level `smtp_ssl`, which means STARTTLS
+  (usually port 587); SSL on port 465 is set up in Odoo's Outgoing Mail Servers.
 - Reconcile missing Podman network and volumes when their generated systemd oneshot units still
   report active after a Podman reset. The installer now recovers those resources before starting Odoo.
 - Accept an optional digest-pinned Odoo image for curated HA/PaaS module builds; include its
