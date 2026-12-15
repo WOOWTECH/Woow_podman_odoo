@@ -49,10 +49,9 @@ ql_enable_linger
 ql_lock "$APP"
 # ---- 2. per-host settings ---------------------------------------------------------------------
 ql_env_ensure "$ENV_EXAMPLE" "$ENV_FILE"
-# The Cockpit settings page (scripts/settings.py) finds this checkout through ~/.config/odoo18/package-dir.
-odoo_record_package_dir
 if [[ $QL_ENV_CREATED == 1 && $accept == 0 && ${#sets[@]} == 0 ]]; then
   ql_info "review $ENV_FILE, then run $0 again (or pass --accept-defaults)"
+  odoo_record_package_dir  # Cockpit can configure a first install before startup.
   exit 0
 fi
 ((${#sets[@]} == 0)) || app_apply_sets "${sets[@]}"
@@ -166,6 +165,7 @@ fi
 if ((no_start)); then
   systemctl --user daemon-reload
   ql_info "installed; not started (--no-start). Start with: systemctl --user start odoo-db.service odoo.service"
+  odoo_record_package_dir
   exit 0
 fi
 systemctl --user daemon-reload
@@ -267,3 +267,7 @@ $APP is installed and healthy.
   Addons           $addons (read-only in the container; restart odoo.service after changes)
   Settings         $ENV_FILE (edit, then run scripts/install.sh again)
 EOF
+
+# upgrade.sh owns the final smoke test. A standalone --no-smoke still publishes its checkout.
+[[ ${ODOO_UPGRADE_AUTHORIZED:-0} != 1 ]] || exit 0
+odoo_record_package_dir

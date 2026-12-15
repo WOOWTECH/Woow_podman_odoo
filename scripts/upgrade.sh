@@ -2,7 +2,7 @@
 # scripts/upgrade.sh: upgrade Woow Odoo 18 to the images pinned in this checkout, with automatic
 # rollback of the units when the upgrade fails.
 #
-#   git pull && scripts/upgrade.sh [--update-modules] [--no-backup]
+#   From a new checkout (keep the old one for rollback) run scripts/upgrade.sh [--update-modules] [--no-backup]
 #
 #   --update-modules   after the upgrade, run `odoo -u all --stop-after-init` for every database.
 #                      Off by default: it rewrites module data and takes minutes per database.
@@ -66,7 +66,7 @@ if ODOO_UPGRADE_AUTHORIZED=1 "$REPO/scripts/install.sh" --no-smoke; then
     systemctl --user restart odoo.service
     app_wait_healthy odoo18-web 600 odoo.service
   fi
-  if "$REPO/tests/smoke.sh"; then
+  if "$REPO/tests/smoke.sh" && odoo_record_package_dir; then
     ql_info "upgrade complete (unit snapshot: $snap)"
     exit 0
   fi
