@@ -145,13 +145,18 @@ odoo_render_conf_secret() {
 # ---- the settings page (config/settings.json, scripts/settings.py) -----------------------------------
 # odoo_record_package_dir: tell the Cockpit settings page where this checkout lives. Its helper reads
 # ~/.config/odoo18/package-dir (one absolute path, mode 0600) and runs scripts/settings.py from there.
-# Every install rewrites it, so the page follows a checkout that moved.
+# Publish at first-run review or after a successful install or upgrade.
 odoo_record_package_dir() {
-  local dir=${ENV_FILE%/*}
-  [[ ${QL_DRY_RUN:-0} == 1 || ! -d $dir ]] && return 0
-  if ! { (umask 077 && printf '%s\n' "$REPO" >"$dir/package-dir.tmp") && mv -f -- "$dir/package-dir.tmp" "$dir/package-dir"; }; then
-    ql_die "cannot write $dir/package-dir"
+  local dir=${ENV_FILE%/*} tmp
+  [[ ${QL_DRY_RUN:-0} == 1 ]] && return 0
+  if tmp=$(umask 077 && mktemp -- "$dir/.package-dir.XXXXXX"); then
+    if printf '%s\n' "$REPO" >"$tmp" && mv -fT -- "$tmp" "$dir/package-dir"; then
+      return 0
+    fi
+    rm -f -- "$tmp"
   fi
+  ql_warn "cannot write $dir/package-dir"
+  return 1  # Let upgrade.sh restore its unit snapshot.
 }
 
 # odoo_secret_is_placeholder <name>: the secret only stands in for a value nobody has set yet (label

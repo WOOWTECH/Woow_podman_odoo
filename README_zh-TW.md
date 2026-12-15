@@ -167,12 +167,16 @@ scripts/install.sh
 
 Cockpit「工具 → 應用軟體 → Odoo → 設定」顯示 `config/settings.json` 裡的設定：時區、記錄等級、寄信
 （寄件人、SMTP 伺服器、埠、STARTTLS、帳號與密碼），以及「進階」裡的工作行程數、排程執行緒數、時間與請求上限、
-列出資料庫與資料庫篩選。每次安裝都會把這份 checkout 的位置寫進 `~/.config/odoo18/package-dir`，設定頁以你的身分
-（不是 root）從那裡執行 `scripts/settings.py`。儲存時會寫入 `~/.config/odoo18/odoo18.env`（SMTP 密碼存進
+列出資料庫與資料庫篩選。設定頁讀取 `~/.config/odoo18/package-dir`，以你的身分從該目錄執行
+`scripts/settings.py`。儲存時會寫入 `~/.config/odoo18/odoo18.env`（SMTP 密碼存進
 `odoo18-smtp-password` secret，不寫進檔案，也不會顯示），並在背景執行 `scripts/install.sh` 重新算出 `odoo.conf`、
 重新啟動 Odoo；頁面會顯示進度與紀錄的最後幾行。直接編輯設定檔再執行 `scripts/install.sh` 的做法照舊可用。
 主控密碼仍用 `scripts/rotate-secrets.sh` 管理。設定頁本身隨 Cockpit 套件（Woow_cockpit）提供；
 `scripts/lib/woow_app_settings.py` 是它共用的設定引擎，原樣複製、不可修改。
+
+首次安裝若在建立環境檔後暫停等你確認，安裝程式會先記錄套件目錄，讓你在啟動前就能使用設定頁。
+單獨執行安裝程式時，即使指定 `--no-smoke`，也會在成功後記錄目錄。指定 `--no-start` 時會等
+`daemon-reload` 成功才記錄。`--dry-run` 不改動路徑。
 
 ## 驗證
 
@@ -186,14 +190,19 @@ tests/smoke.sh --quick  # 只檢查單元、健康、埠與 HTTP
 
 ## 升級
 
+保留舊版程式與原目錄，將新版放在另一個目錄，從新版目錄執行升級。切換前先用
+`scripts/backup-schedule.sh status` 檢查每日備份計時器。若已啟用，請核對 `odoo18-backup.service`
+的 `ExecStart` 路徑。設定頁切換目錄後，計時器仍會呼叫原目錄的備份腳本，請保留它使用的路徑。
+
 ```bash
-git pull
 scripts/upgrade.sh                     # 一般模式可加 --update-modules
 ```
 
-流程為：備份 → 保存已安裝的單元 → 執行 `install.sh`（先拉新的釘版映像）→ 對每個資料庫執行
-`ALTER EXTENSION vector UPDATE` → smoke 測試。任何一步失敗就放回原本的單元，並以原本的映像重啟 Odoo。
-新版 Odoo 已遷移過的資料庫不會自動回復，請用升級前的備份還原。
+升級預設先備份、保存已安裝的單元，再執行 `install.sh` 並更新已安裝 pgvector 的資料庫。
+最後的煙霧測試通過後，設定頁才會切換到新版目錄。安裝、煙霧測試或寫入 `package-dir` 失敗時，
+目錄紀錄會維持原狀，升級程式會嘗試放回舊單元並重啟 Odoo。目錄指標和單元快照都無法還原資料。
+如需撤銷資料庫遷移，請用升級前的備份還原。
+
 tenant 模式在 web 開放前依映像 digest 與 Odoo core 日期檢查升級；新 digest 先核對 addon 來源，執行有時間上限的 `-u all`，完整驗證模組後才寫完成標記。同 digest 跳過，失敗三次或 core 降版則拒絕。tenant 更換映像時一律用 `scripts/upgrade.sh`，先取得升級前備份。
 
 ## 備份與還原

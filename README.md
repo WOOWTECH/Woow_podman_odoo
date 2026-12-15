@@ -200,13 +200,17 @@ scripts/install.sh
 The Cockpit page *Tools → Applications → Odoo → Settings* shows the settings of `config/settings.json`:
 time zone, log level, outbound mail (sender, SMTP server, port, STARTTLS, login and password), and under
 *Advanced* the workers, cron threads, time and request limits, the database list and the database filter.
-Each install records this checkout in `~/.config/odoo18/package-dir`; the page runs `scripts/settings.py`
-from there as you (never as root). Saving writes `~/.config/odoo18/odoo18.env` (the SMTP password goes to
+Cockpit reads `~/.config/odoo18/package-dir` and runs `scripts/settings.py` from that directory
+as your user. Saving writes `~/.config/odoo18/odoo18.env` (the SMTP password goes to
 the `odoo18-smtp-password` secret, never to the file, and is never shown) and runs `scripts/install.sh`
 in the background, which re-renders `odoo.conf` and restarts Odoo; the page shows the progress and the end
 of the log. Editing the env file by hand and running `scripts/install.sh` keeps working as before. The
 master password stays with `scripts/rotate-secrets.sh`. The page itself comes with the Cockpit package
 (Woow_cockpit); `scripts/lib/woow_app_settings.py` is its shared settings engine, copied unchanged.
+
+If the first install pauses for you to review the new env file, it records the checkout so you
+can use Cockpit before startup. A standalone install, including `--no-smoke`, records the checkout
+on success. With `--no-start` it waits for `daemon-reload` to succeed. `--dry-run` leaves the path alone.
 
 ## Verify
 
@@ -221,15 +225,21 @@ default master password `admin` is rejected.
 
 ## Upgrade
 
+Keep the previous checkout intact and run the upgrade from a separate directory containing the new
+version. Before switching, check `scripts/backup-schedule.sh status`. If the daily timer is enabled,
+check the `ExecStart` path in `odoo18-backup.service`. It still calls the original checkout's backup
+script even after Cockpit switches directories. Keep that path available while the timer uses it.
+
 ```bash
-git pull
 scripts/upgrade.sh                     # generic profile: add --update-modules for `odoo -u all`
 ```
 
-It backs up, saves the installed units, runs `install.sh` (which pulls the new pinned images first),
-brings pgvector forward in every database (`ALTER EXTENSION vector UPDATE`) and runs the smoke test.
-If anything fails, the previous units come back and Odoo restarts on the previous images. A database
-that a newer Odoo has already migrated is not rolled back: restore the pre-upgrade archive.
+By default the upgrade takes a backup, saves the installed units, runs `install.sh` and updates
+pgvector where installed. Cockpit switches to the new checkout only after the final smoke test
+passes. If installation, the smoke test or writing `package-dir` fails, the previous path stays as
+it was and the upgrade tries to restore the saved units and restart Odoo. Neither the path nor the
+unit snapshot restores data. Use the pre-upgrade backup to undo a database migration.
+
 Tenant cloud always checks the image digest and core date before serving. A new digest must pass
 installed-addon source checks, a bounded `-u all`, and post-upgrade module verification; the
 same digest is skipped. Three failed attempts or a core downgrade are blocked. Use

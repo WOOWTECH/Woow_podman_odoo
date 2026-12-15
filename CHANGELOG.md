@@ -1,20 +1,30 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 — 2026-12-15
 
-- Settings engine 2.0.4 candidate: refuse settings, actions and retries when systemd state cannot be confirmed, before writing settings or starting a job; pinned by SHA-256.
+This is the Podman package version. The application remains Odoo 18 and the bundled
+Cockpit settings engine remains 2.0.4, pinned by SHA-256 in `tests/test_app_settings.py`.
 
-- Settings engine 2.0.3 candidate (Woow_cockpit commit `07c1731e0087e78274d846d540e377fc8159e379`): bound replay checks the observed run ID under the settings lock; new run IDs include random entropy. Legacy unbound replay remains available to old clients.
-
-- Settings page (app settings protocol v2): `config/settings.json`, `scripts/settings.py` and the shared
-  engine `scripts/lib/woow_app_settings.py` 2.0.1 (copied unchanged from Woow_cockpit `app-settings/`,
-  pinned by its SHA-256 in `tests/test_app_settings.py`). The Cockpit page *Tools → Applications → Odoo →
+- Run `scripts/upgrade.sh` from a separate checkout and keep the previous directory.
+  Cockpit switches to the new checkout only after the final smoke test succeeds.
+  If publishing `package-dir` fails, the upgrade restores the unit snapshot. This does
+  not undo database changes. Standalone installs publish on success, including
+  `--no-smoke` and `--no-start` after daemon reload. First-run configuration remains
+  available before startup.
+- The settings engine refuses changes, actions and retries when it cannot confirm systemd
+  state. Bound retries check the observed run ID under the settings lock. New run IDs include
+  random entropy. Legacy unbound retries remain available to old clients.
+- The settings page uses app settings protocol v2, `config/settings.json`, `scripts/settings.py`
+  and `scripts/lib/woow_app_settings.py`. The Cockpit page *Tools → Applications → Odoo →
   Settings* shows the time zone, log level and outbound mail (sender, SMTP server, port, STARTTLS, login,
   password), and under *Advanced* the workers, cron threads, time and request limits, the database list
   and the database filter, aligned with the Home Assistant add-on and PaaS. Saving writes
   `~/.config/odoo18/odoo18.env` and runs `scripts/install.sh` in the background; editing the file by hand
   works as before.
-- Settings engine 2.0.2 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by the tests): numbers beyond 2^53 are refused instead of failing the settings page; a podman failure shows a secret as unknown (`secret-unknown`) instead of not set, and clearing it is refused; apply checks the whole request and every env file it rewrites before the first secret is written, and a later failure says exactly what was stored (`partial`), which 重新套用 then applies; 重新套用 asks the run's confirmations again (`{"confirm": true}`). The tests' fake podman answers a missing secret with podman's own "no such secret" message.
+- The engine rejects numbers beyond 2^53. If Podman cannot determine whether a secret exists,
+  the page reports `secret-unknown` and refuses to clear it. Apply validates the full request
+  and affected env files before writing any secrets. A later failure reports the saved changes
+  as `partial`. 重新套用 asks for confirmation again (`{"confirm": true}`) before applying them.
 - New `WOOW_ODOO_LOG_LEVEL` (default `info`) is rendered into `odoo.conf`, and new `WOOW_ODOO_TZ` (default
   `UTC`) becomes `TZ` of the Odoo container. Odoo itself always runs in UTC and shows each user's own time
   zone. An env file without the two keys keeps the earlier values; the first install after this update
