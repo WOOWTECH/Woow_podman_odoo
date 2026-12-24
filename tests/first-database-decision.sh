@@ -20,7 +20,7 @@ fails=0
 expect() { # expect <name> <pattern> <databases> <filter> [module state]
   local got
   fake_dbs=$3 fake_filter=$4 fake_state=${5:-base:installed,web:installed}
-  got=$(odoo_ensure_first_database odoo || true)
+  got=$(odoo_ensure_first_database odoo) || true
   # shellcheck disable=SC2053 # the pattern is a glob
   if [[ $got == $2 ]]; then echo "ok   $1"; else echo "FAIL $1: $got"; fails=1; fi
 }
