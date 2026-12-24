@@ -361,6 +361,12 @@ derive_env() {
   ql_env_set "$f" WOOW_ODOO_PORT "$legacy_port"
   ql_env_set "$f" WOOW_ODOO_ADDONS_DIR "$(app_spec_path "$addons")"
   ql_env_set "$f" WOOW_ODOO_LIST_DB "$list_db"
+  # The databases come from the legacy stack: create none, and hide none behind the default filter.
+  if grep -q '^WOOW_ODOO_DEFAULT_DB=.' "$f"; then
+    ql_env_set "$f" WOOW_ODOO_DEFAULT_DB ''
+    ql_env_set "$f" WOOW_ODOO_ADMIN_LOGIN ''
+    ql_env_set "$f" WOOW_ODOO_DB_FILTER ''
+  fi
 }
 app_render() {
   local w=$1 env=$2
@@ -415,6 +421,7 @@ odoo_render_conf_secret
 
 app_render "$WORK/render" "$ENV_FILE"
 ql_pull_images "$WORK/render/out"
+odoo_fetch_public_addons
 
 bk=$(state_get BACKUP)
 if [[ $(state_get STATUS) != prepared || ! -d $bk ]]; then

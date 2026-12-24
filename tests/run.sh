@@ -7,3 +7,4 @@ cd "$(dirname "$0")/.."
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 tests/resource-recovery.sh
 tests/tenant-first-install.sh
+tests/first-database-decision.sh

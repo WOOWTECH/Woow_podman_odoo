@@ -45,7 +45,7 @@ process arguments, or in `podman inspect`.
 ## Requirements
 
 - Linux with systemd and cgroup v2. Tested on Ubuntu 24.04.
-- Podman 4.9 or newer, rootless (4.9.3 is the version in Ubuntu 24.04), plus `python3` and `curl`.
+- Podman 4.9 or newer, rootless (4.9.3 is the version in Ubuntu 24.04), plus `python3`, `curl` and `git`.
 - A normal login session for the user who owns the containers (ssh or console, not `su` or `sudo -u`).
 - Linger for that user; `install.sh` enables it, or prints the one `sudo` command when polkit refuses.
 - A free port for Odoo (18069 by default). The database publishes nothing, so a PostgreSQL already
@@ -63,17 +63,31 @@ scripts/install.sh                # render, validate, pull, probe the image acco
                                   # secrets, start the database, then Odoo, then tests/smoke.sh
 ```
 
-Then open `http://127.0.0.1:18069/`, and create your first database in Odoo's database manager. The
-master password is the `odoo18-admin-password` secret:
+Then open `http://127.0.0.1:18069/`: it is the login page of a finished database. Sign in as `admin`;
+the password was generated for this host:
 
 ```bash
-podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-admin-password
+podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-odoo-admin-password
 ```
 
-For a fresh database with a generated administrator password held in a separate Podman secret,
-use `scripts/init-db.py --database my_odoo --admin-login me@example.com --lang zh_TW` after Odoo is
-healthy. It refuses to initialize an existing database. Its success message prints the command to
-retrieve the login password in a private terminal.
+On a host without any database, `install.sh` creates one before Odoo starts, the same way a new Woow
+PaaS Odoo is made: database `odoo`, Traditional Chinese, Asia/Taipei, Taiwan, TWD, no demo data, mail
+and the ten WoowTech modules pinned in `config/woow-addons.lock.json`. This takes a few minutes, once.
+An interrupted run starts over next time. A host that already has a database is never changed. To sign
+in with an email address, or to use another name, add for example
+`--set WOOW_ODOO_ADMIN_LOGIN=me@example.com` or
+`--set WOOW_ODOO_DEFAULT_DB=shop --set 'WOOW_ODOO_DB_FILTER=^shop$'` to the first run.
+
+To create databases yourself, or to restore a backup onto a new host, install without one:
+
+```bash
+scripts/install.sh --set WOOW_ODOO_DEFAULT_DB= --set WOOW_ODOO_ADMIN_LOGIN= \
+  --set WOOW_ODOO_DB_FILTER= --set WOOW_ODOO_LIST_DB=True
+```
+
+The login page then offers the database manager (master password: the `odoo18-admin-password` secret), and
+`scripts/init-db.py --database my_odoo --admin-login me@example.com --lang zh_TW` creates a database
+with a generated administrator password.
 
 Useful options:
 
@@ -99,14 +113,14 @@ Re-running `install.sh` is safe: with nothing changed it restarts nothing and ke
 | `WOOW_ODOO_GATEWAY_BIND`, `WOOW_ODOO_GATEWAY_PORT` | `127.0.0.1`, `18080` | Address of the optional gateway; place TLS termination before it if exposed. |
 | `WOOW_ODOO_WORKERS`, `WOOW_ODOO_MAX_CRON_THREADS` | `0`, `1` | Odoo web workers and cron threads. Positive worker count enables the gateway's port 8072 WebSocket route. |
 | `WOOW_ODOO_DB_MAXCONN`, `WOOW_ODOO_LIMIT_TIME_*`, `WOOW_ODOO_LIMIT_REQUEST` | generic defaults in the example env | Database connection pool and Odoo request/cron time limits. The pinned tenant profile sets the PaaS tenant values. |
-| `WOOW_ODOO_DB_FILTER` | empty | Optional anchored single-database filter such as `^odoo$`; set after first-run creation. |
+| `WOOW_ODOO_DB_FILTER` | `^odoo$` | The one database this host serves. Empty serves every database. |
 | `WOOW_ODOO_EMAIL_FROM`, `WOOW_ODOO_SMTP_*` | empty / port `587` / STARTTLS `True` | Optional outbound SMTP. Store an authentication password in Podman secret `odoo18-smtp-password` (the settings page does this), never in this env file. `WOOW_ODOO_SMTP_SSL=True` is Odoo's server-level `smtp_ssl`, which means STARTTLS (usually port 587); SSL on port 465 is set up in Odoo's Outgoing Mail Servers. |
 | `WOOW_ODOO_LOG_LEVEL` | `info` | Odoo `log_level`: `info`, `warn`, `error`, `critical` or `debug`. |
 | `WOOW_ODOO_TZ` | `UTC` | System time zone (`TZ`) of the Odoo container. Odoo itself always runs and stores times in UTC and shows each user's own time zone (Preferences); this changes the clock of other programs in the container. |
 | `WOOW_ODOO_ADDONS_DIR` | `%h/.local/share/odoo18/addons` | Host directory mounted read-only at `/mnt/extra-addons`. `%h` is your home. |
-| `WOOW_ODOO_LIST_DB` | `True` | `False` hides the database manager once your databases exist. |
-| `WOOW_ODOO_DEFAULT_DB` | empty | Optional first-run database name. With `WOOW_ODOO_ADMIN_LOGIN`, the installer creates it once through local XML-RPC. |
-| `WOOW_ODOO_ADMIN_LOGIN` | empty | First administrator login for `WOOW_ODOO_DEFAULT_DB`; its generated password is a Podman secret. |
+| `WOOW_ODOO_LIST_DB` | `False` | `True` offers the database manager on the login page. |
+| `WOOW_ODOO_DEFAULT_DB` | `odoo` | The database `install.sh` creates when the host has none. Empty, together with the login, creates none. |
+| `WOOW_ODOO_ADMIN_LOGIN` | `admin` | Login of its administrator; an email address works too. The password is the Podman secret `odoo18-<database>-admin-password`. |
 | `WOOW_ODOO_LANG` | `zh_TW` | Language for first-run database creation. |
 | `WOOW_ODOO_TENANT_CLOUD` | `False` | On a new tenant instance, require database `odoo`, verify C collation and pg_trgm/vector, then close the database manager. |
 
@@ -114,10 +128,11 @@ Everything else (memory limits, `proxy_mode`, ...) is in `config/odoo.conf.templ
 template, then run `scripts/install.sh`: the conf secret is re-rendered and Odoo restarts.
 The config includes `/opt/woow/addons` and `/opt/woow/ha-addons` for modules baked into a curated image and
 `/mnt/extra-addons` for host modules. The stock image has no `/opt/woow/addons` directory.
+`install.sh` downloads the WoowTech modules from GitHub to `~/.local/share/odoo18/woow-addons` and mounts
+them last at `/opt/woow/public-addons`, so your own copy of a module wins. They are installed only into a
+database the installer creates; elsewhere they just appear in *Apps*.
 Registry credentials belong in Podman's private auth store, never in this env file.
-Automatic first-run creation requires `WOOW_ODOO_BIND=127.0.0.1` and `WOOW_ODOO_LIST_DB=True`.
-The installer keeps an existing initialized database and stops if it finds a partial one; it never
-reinitializes an existing database. After setup, you may hide the manager with `WOOW_ODOO_LIST_DB=False`.
+Settings files written before 2.2.0 keep their values: an upgraded host shows its database manager as before.
 For a PaaS cloud image, build from an authorized `paas-odoo-ci` checkout with its
 `Dockerfile.cloud`; obtain its digest with `podman image inspect IMAGE --format '{{index .RepoDigests 0}}'`.
 Set `WOOW_ODOO_IMAGE` to that digest-pinned reference. On a host with existing data, edit this setting
@@ -432,6 +447,7 @@ tests/run.sh                  Python unit tests for the validator, the roles pre
 tests/migrate-model.sh        pins the migration: both rollback strategies, the dependency order, the
                               empty-database case, the adoption proof (podman/systemctl are shims)
 tests/smoke.sh                post-install checks on a host
+tests/live-first-database.sh  the installer on a disposable host (CI): first install and upgrade
 tests/lint-repo.sh            credential scan, leaked-value gate, image-pin parity, README checks (CI)
 docs/plans/                   design history, including the hardened deployment this repo grew from
 ```

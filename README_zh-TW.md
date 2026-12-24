@@ -58,16 +58,27 @@ scripts/install.sh                # 產生單元、驗證、拉映像、檢查�
                                   # 先啟動資料庫再啟動 Odoo，最後執行 tests/smoke.sh
 ```
 
-接著開啟 `http://127.0.0.1:18069/`，在 Odoo 的資料庫管理介面建立第一個資料庫。主控密碼就是
-`odoo18-admin-password` secret：
+接著開啟 `http://127.0.0.1:18069/`，會直接看到登入畫面。帳號是 `admin`，密碼是這台主機專屬的隨機密碼：
 
 ```bash
-podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-admin-password
+podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-odoo-admin-password
 ```
 
-若要產生隨機的首位管理員密碼並保存在另一個 Podman secret，可在 Odoo 健康後執行
-`scripts/init-db.py --database my_odoo --admin-login me@example.com --lang zh_TW`。腳本拒絕重新初始化既有資料庫，
-成功時會印出在私人終端讀取登入密碼的指令。
+主機上沒有任何資料庫時，`install.sh` 會在 Odoo 啟動前先建好，內容與 Woow PaaS 新開的 Odoo 相同：資料庫
+`odoo`、繁體中文、台北時區、台灣、TWD、不放示範資料，並安裝郵件與 `config/woow-addons.lock.json` 釘選的 10 個
+WoowTech 模組。只做一次，需要幾分鐘；中途中斷，下次執行會重新建立。已有資料庫的主機不會被更動。
+要用 Email 登入或改資料庫名稱，第一次執行時加上 `--set WOOW_ODOO_ADMIN_LOGIN=me@example.com`，或
+`--set WOOW_ODOO_DEFAULT_DB=shop --set 'WOOW_ODOO_DB_FILTER=^shop$'`。
+
+想自己建立資料庫，或要在新主機還原備份時，安裝時不要自動建立：
+
+```bash
+scripts/install.sh --set WOOW_ODOO_DEFAULT_DB= --set WOOW_ODOO_ADMIN_LOGIN= \
+  --set WOOW_ODOO_DB_FILTER= --set WOOW_ODOO_LIST_DB=True
+```
+
+登入頁會出現資料庫管理介面（主控密碼是 `odoo18-admin-password` secret），也可以執行
+`scripts/init-db.py --database my_odoo --admin-login me@example.com --lang zh_TW` 建立資料庫並產生管理員密碼。
 
 常用選項：
 
@@ -93,21 +104,22 @@ podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-admin-passw
 | `WOOW_ODOO_GATEWAY_BIND`、`WOOW_ODOO_GATEWAY_PORT` | `127.0.0.1`、`18080` | 可選入口位址與埠；對外服務時先接 TLS 終止層。 |
 | `WOOW_ODOO_WORKERS`、`WOOW_ODOO_MAX_CRON_THREADS` | `0`、`1` | 網頁 worker 及排程執行緒；worker > 0 時入口將 WebSocket 轉到 8072。 |
 | `WOOW_ODOO_DB_MAXCONN`、`WOOW_ODOO_LIMIT_TIME_*`、`WOOW_ODOO_LIMIT_REQUEST` | 一般預設見設定範例 | 資料庫連線池與請求／排程時間上限；釘版租戶配置帶 PaaS tenant 值。 |
-| `WOOW_ODOO_DB_FILTER` | 空值 | 首次建庫後可設單一資料庫篩選，例如 `^odoo$`。 |
+| `WOOW_ODOO_DB_FILTER` | `^odoo$` | 這台主機只提供的資料庫；空值表示全部。 |
 | `WOOW_ODOO_EMAIL_FROM`、`WOOW_ODOO_SMTP_*` | 空值／埠 `587`／STARTTLS `True` | 可選寄信設定；登入密碼放 Podman secret `odoo18-smtp-password`（設定頁會代為存入），不可寫入此設定檔。`WOOW_ODOO_SMTP_SSL=True` 是 Odoo 伺服器層的 `smtp_ssl`，代表 STARTTLS（通常搭配 587 埠）；465 埠的 SSL 直連請在 Odoo 的「外送郵件伺服器」設定。 |
 | `WOOW_ODOO_LOG_LEVEL` | `info` | Odoo 的 `log_level`：`info`、`warn`、`error`、`critical` 或 `debug`。 |
 | `WOOW_ODOO_TZ` | `UTC` | Odoo 容器的系統時區（`TZ`）。Odoo 本身一律以 UTC 運作與儲存時間，畫面依每位使用者在「偏好設定」選的時區顯示；這個值只影響容器內其他程式的時間。 |
 | `WOOW_ODOO_ADDONS_DIR` | `%h/.local/share/odoo18/addons` | 以唯讀掛載到 `/mnt/extra-addons` 的主機目錄；`%h` 是你的家目錄。 |
-| `WOOW_ODOO_LIST_DB` | `True` | 資料庫建立完成後可設為 `False` 隱藏資料庫管理介面。 |
-| `WOOW_ODOO_DEFAULT_DB` | 空值 | 可選首次自動建立的資料庫名稱；需與 `WOOW_ODOO_ADMIN_LOGIN` 一起設定。 |
-| `WOOW_ODOO_ADMIN_LOGIN` | 空值 | 首位管理員登入名，隨機密碼存入 Podman secret。 |
+| `WOOW_ODOO_LIST_DB` | `False` | 設為 `True` 會在登入頁顯示資料庫管理介面。 |
+| `WOOW_ODOO_DEFAULT_DB` | `odoo` | 主機沒有資料庫時自動建立的名稱；與登入帳號一起留空則不建立。 |
+| `WOOW_ODOO_ADMIN_LOGIN` | `admin` | 管理員登入帳號，可用 Email；密碼在 Podman secret `odoo18-<資料庫>-admin-password`。 |
 | `WOOW_ODOO_LANG` | `zh_TW` | 首次建庫語言。 |
 
 其他設定（記憶體上限、`proxy_mode` 等）在 `config/odoo.conf.template`。編輯樣板後執行
 `scripts/install.sh`，conf secret 會重新算出並重啟 Odoo。
 模組路徑同時包含映像內的 `/opt/woow/addons`、`/opt/woow/ha-addons` 與主機唯讀掛載的 `/mnt/extra-addons`；預設官方映像沒有前兩者。
-首次自動建庫只接受 `WOOW_ODOO_BIND=127.0.0.1`、`WOOW_ODOO_LIST_DB=True`。安裝器會保留已完成初始化的資料庫，
-遇到不完整的資料庫則停止，避免重跑 `-i base` 覆蓋既有管理員資料；建庫後可把 `WOOW_ODOO_LIST_DB` 改為 `False`。
+`install.sh` 會從 GitHub 下載 WoowTech 模組到 `~/.local/share/odoo18/woow-addons`，唯讀掛載在最後的 `/opt/woow/public-addons`，
+同名時以你自己的模組為準。模組只會裝進安裝器建立的資料庫，其他資料庫只會在「應用程式」看到它們。
+2.2.0 以前建立的設定檔維持原值，升級後資料庫管理介面照舊顯示。
 PaaS cloud 映像應從有權限的 `paas-odoo-ci` 原始碼及 `Dockerfile.cloud` 建置，透過
 `podman image inspect IMAGE --format '{{index .RepoDigests 0}}'` 取 digest 後填入 `WOOW_ODOO_IMAGE`。
 若主機已有資料，先改這個設定再執行 `scripts/upgrade.sh --update-modules`，讓升級先做冷備份與單元快照。

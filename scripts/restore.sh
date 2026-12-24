@@ -191,6 +191,11 @@ if [[ $web_was_running == false && $rollback_mode == false ]]; then
 fi
 extra=$(comm -23 <(odoo_databases | LC_ALL=C sort) <(printf '%s\n' "${dbs[@]}" | grep -v '^$' | LC_ALL=C sort) || true)
 [[ -z $extra ]] || ql_warn "databases not in the archive were left untouched: ${extra//$'\n'/ }"
+filter=$(ql_env_get WOOW_ODOO_DB_FILTER '')
+for db in "${dbs[@]}"; do
+  [[ -z $filter || $filter == "^$db\$" ]] \
+    || ql_warn "database $db is restored but WOOW_ODOO_DB_FILTER=$filter hides it; set the filter to ^$db\$ (or empty) and run scripts/install.sh"
+done
 if [[ $rollback_mode == false ]]; then
   ql_info "restore complete; the pre-restore archive is kept: $pre_restore"
 else

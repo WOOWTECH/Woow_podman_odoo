@@ -30,6 +30,10 @@ check "a digest-pinned external Odoo image renders" has_line fixture-image odoo.
   'Image=docker.io/library/odoo:18.0-20260926@sha256:eea33387602b203a834d60eee027fcc0d9fcdfd47e310a2d1740ea82322445d7'
 check "a valid first-run bootstrap configuration renders" has_line fixture-bootstrap odoo.container \
   'PublishPort=127.0.0.1:18069:8069'
+public_addons="Volume=$(odoo_public_addons_dir):/opt/woow/public-addons:ro,z"
+check "the WoowTech modules are mounted read-only" has_line example odoo.container "$public_addons"
+check "a tenant image keeps its own modules" bash -c "! grep -q 'public-addons' '$WORK/tenant-pinned/out/odoo.container'"
+check "a new host serves the database it creates" bash -c "grep -qx 'WOOW_ODOO_DEFAULT_DB=odoo' '$EXAMPLE_ENV' && grep -Fqx 'WOOW_ODOO_DB_FILTER=^odoo\$' '$EXAMPLE_ENV' && grep -qx 'WOOW_ODOO_LIST_DB=False' '$EXAMPLE_ENV'"
 check "BIND=all omits the host address" has_line fixture-lan odoo.container 'PublishPort=18069:8069'
 check "optional gateway binds on loopback" has_line example+optional odoo-gateway.container 'PublishPort=127.0.0.1:18080:8080'
 check "tenant profile pins the published cloud image" has_line tenant-pinned odoo.container \
@@ -73,7 +77,7 @@ check "the rendered conf carries the database password" grep -qx 'db_password = 
 check "the rendered conf carries the master password" grep -qx 'admin_passwd = admin-dummy' <<<"$conf"
 check "the conf points at the Quadlet database container" grep -qx 'db_host = odoo18-db' <<<"$conf"
 check "the conf includes curated image and host addons" grep -qx \
-  'addons_path = /usr/lib/python3/dist-packages/odoo/addons,/opt/woow/addons,/opt/woow/ha-addons,/mnt/extra-addons' <<<"$conf"
+  'addons_path = /usr/lib/python3/dist-packages/odoo/addons,/opt/woow/addons,/opt/woow/ha-addons,/mnt/extra-addons,/opt/woow/public-addons' <<<"$conf"
 check "worker and cron counts render" bash -c "grep -qx 'workers = 2' <<<\"\$1\" && grep -qx 'max_cron_threads = 2' <<<\"\$1\"" _ "$conf"
 check "tenant database and timeout limits render" bash -c "grep -Fqx 'dbfilter = ^odoo$' <<<\"\$1\" && grep -Fqx 'db_maxconn = 8' <<<\"\$1\" && grep -Fqx 'limit_time_real_cron = 600' <<<\"\$1\"" _ "$conf"
 check "tenant database name renders" grep -Fqx 'db_name = odoo' <<<"$conf"
@@ -128,8 +132,9 @@ reject "an unpinned Odoo image" WOOW_ODOO_IMAGE 'docker.io/library/odoo:18.0'
 reject "an unpinned PostgreSQL image" WOOW_ODOO_DB_IMAGE 'docker.io/library/postgres:17'
 reject "an Odoo image containing a unit separator" WOOW_ODOO_IMAGE 'docker.io/library/odoo:18.0;ExecStart=evil'
 reject "a database name with a quote" WOOW_ODOO_DEFAULT_DB "odoo'bad"
-reject "an admin login without a database" WOOW_ODOO_ADMIN_LOGIN 'operator@example.invalid'
-reject "tenant mode without a database and admin login" WOOW_ODOO_TENANT_CLOUD True
+reject "a database without an admin login" WOOW_ODOO_ADMIN_LOGIN ''
+reject "an admin login without a database" WOOW_ODOO_DEFAULT_DB ''
+reject "tenant mode without the gateway" WOOW_ODOO_TENANT_CLOUD True
 reject "too many workers" WOOW_ODOO_WORKERS 17
 reject "an unsafe database filter" WOOW_ODOO_DB_FILTER '.*'
 reject "an invalid database pool size" WOOW_ODOO_DB_MAXCONN 0

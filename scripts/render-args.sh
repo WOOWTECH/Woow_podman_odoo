@@ -2,10 +2,18 @@
 # scripts/render-args.sh: values computed from ~/.config/odoo18/odoo18.env. Sourced by
 # scripts/install.sh and tests/dryrun.sh, so CI renders exactly what a host gets.
 #
+# odoo_public_addons_dir: where install.sh keeps the modules of config/woow-addons.lock.json, as a unit
+# writes it. The name follows the lock, so a new lock is a new directory and restarts Odoo.
+odoo_public_addons_dir() {
+  local sum
+  sum=$(sha256sum <"$REPO/config/woow-addons.lock.json") || return 1
+  printf '%%h/.local/share/odoo18/woow-addons/%s' "${sum:0:16}"
+}
+
 # render_args <envfile>: QL_ENV is already loaded from <envfile>; sets RENDER_ARGS=(KEY=VALUE...).
 # It also validates the values that are rendered straight from the env file, and dies on a bad one.
 render_args() {
-  local bind port addons prefix image db login lang gateway gateway_bind gateway_port workers cron smtp_port db_image db_filter value key db_user db_secret db_volume prestart unit_repo tz
+  local bind port addons prefix image db login lang gateway gateway_bind gateway_port workers cron smtp_port db_image db_filter value key db_user db_secret db_volume prestart unit_repo tz public_addons
   bind=$(ql_env_get WOOW_ODOO_BIND)
   ql_assert_match WOOW_ODOO_BIND "$bind" 'all|[0-9]{1,3}(\.[0-9]{1,3}){3}'
   port=$(ql_env_get WOOW_ODOO_PORT)
@@ -90,10 +98,13 @@ render_args() {
   db_secret=odoo18-postgres-password
   db_volume=odoo18-db-data
   prestart=''
+  # The WoowTech modules install.sh downloads. A tenant image already carries its own.
+  public_addons="Volume=$(odoo_public_addons_dir):/opt/woow/public-addons:ro,z"
   if [[ $(ql_env_get WOOW_ODOO_TENANT_CLOUD False) == True ]]; then
     db_user=postgres
     db_secret=odoo18-postgres-super-password
     db_volume=odoo18-db-data-isolated
+    public_addons=''
   fi
   image=$(ql_env_get WOOW_ODOO_IMAGE '')
   [[ -n $image ]] || image=$(sed -n 's/^ODOO_IMAGE=//p' "$REPO/scripts/common.sh")
@@ -116,6 +127,6 @@ render_args() {
   # shellcheck disable=SC2034 # RENDER_ARGS is read by the caller.
   RENDER_ARGS=("ODOO_PUBLISH=$prefix$port" "ODOO_IMAGE=$image" "DB_IMAGE=$db_image"
     "DB_BOOTSTRAP_USER=$db_user" "DB_BOOTSTRAP_SECRET=$db_secret" "DB_VOLUME_NAME=$db_volume"
-    "ODOO_PRESTART=$prestart"
+    "ODOO_PRESTART=$prestart" "ODOO_PUBLIC_ADDONS=$public_addons"
     "ODOO_GATEWAY_PUBLISH=$gateway_bind$gateway_port" "ODOO_TZ=$tz")
 }

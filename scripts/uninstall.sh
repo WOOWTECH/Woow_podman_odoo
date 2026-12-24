@@ -67,6 +67,6 @@ else
     podman volume rm odoo18-db-data >/dev/null \
       || ql_die 'could not purge the retained pre-isolation database volume'
   fi
-  rm -rf -- "$HOME/.config/$APP"
+  rm -rf -- "$HOME/.config/$APP" "$HOME/.local/share/$APP/woow-addons"
   ql_info "removed $HOME/.config/$APP (a copy of the env file is in the final backup); the addons dir is kept"
 fi

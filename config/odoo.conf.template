@@ -5,7 +5,9 @@
 ; lists them. The rendered file only ever exists inside podman's secret store. Never commit one.
 ; Prebuilt PaaS-compatible images place curated modules in /opt/woow/addons. The directory is
 ; absent from the stock image; Odoo ignores that missing path while keeping the host addons mount.
-addons_path = /usr/lib/python3/dist-packages/odoo/addons,/opt/woow/addons,/opt/woow/ha-addons,/mnt/extra-addons
+; /opt/woow/public-addons holds the modules of config/woow-addons.lock.json (generic mode). It comes
+; last, so a module of the same name in the image or in the host addons directory wins.
+addons_path = /usr/lib/python3/dist-packages/odoo/addons,/opt/woow/addons,/opt/woow/ha-addons,/mnt/extra-addons,/opt/woow/public-addons
 data_dir = /var/lib/odoo
 db_host = odoo18-db
 db_port = 5432
