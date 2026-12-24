@@ -29,7 +29,7 @@ databases() { sql postgres "SELECT string_agg(datname, ' ' ORDER BY datname) FRO
 manager() { curl -fsSL -m 60 "$URL/web/login" | grep -q /web/database/manager && echo open || echo closed; }
 
 fresh() {
-  local began wanted created log
+  local began wanted created log front
   log=$(mktemp)
   setsid "$REPO/scripts/install.sh" --accept-defaults >"$log" 2>&1 &
   local pid=$! deadline=$((SECONDS + 900))
@@ -46,7 +46,8 @@ fresh() {
   "$REPO/scripts/install.sh" || fail 'the second install.sh failed'
   say "installed after $((SECONDS - began)) s"
   expect databases "$(databases)" odoo
-  expect 'where / leads' "$(curl -fsSL -m 60 -o /dev/null -w '%{url_effective}' "$URL/")" "$URL/web/login"
+  front=$(curl -fsSL -m 60 -o /dev/null -w '%{url_effective}' "$URL/")
+  expect 'where / leads' "${front%%\?*}" "$URL/web/login"
   expect 'database manager on the login page' "$(manager)" closed
   "$REPO/tests/live-api.py" login --database odoo --admin-login admin --password-secret odoo18-odoo-admin-password --url "$URL" \
     || fail 'the administrator cannot sign in'

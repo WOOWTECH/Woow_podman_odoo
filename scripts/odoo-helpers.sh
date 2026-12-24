@@ -310,7 +310,7 @@ odoo_create_first_database() {
     --volume odoo18-web-data:/var/lib/odoo
     --volume "$(ql_expand_home "$(ql_env_get WOOW_ODOO_ADDONS_DIR)"):/mnt/extra-addons:ro,Z"
     --volume "$(ql_expand_home "$(odoo_public_addons_dir)"):/opt/woow/public-addons:ro,z"
-    --secret odoo18-odoo-conf,type=mount,target=/etc/odoo/odoo.conf,uid=100,gid=101,mode=0400)
+    --secret 'odoo18-odoo-conf,type=mount,target=/etc/odoo/odoo.conf,uid=100,gid=101,mode=0400')
 
   ql_info "creating database $db with the WoowTech modules; this is done once and takes a few minutes"
   podman exec odoo18-db dropdb -U odoo --if-exists --force "$stage" >/dev/null 2>&1 \
