@@ -1,0 +1,64 @@
+# .github/workflows/live-install.yml: the installer on a real host with rootless podman 4.9 and a systemd
+# user session, which the static checks cannot replace. A fresh host must open on the login page of a
+# finished database; a host of the previous release must keep what it has.
+name: live-install
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [fresh, upgrade]
+    env:
+      WOOW_DISPOSABLE_HOST: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: matrix.case == 'upgrade'
+        with:
+          ref: v2.1.0
+          path: .older
+          persist-credentials: false
+
+      - name: Rootless podman with a systemd user session
+        run: |
+          podman --version || { sudo apt-get update -q && sudo apt-get install -yq podman; }
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >>"$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >>"$GITHUB_ENV"
+
+      - name: Install on a fresh host
+        if: matrix.case == 'fresh'
+        run: tests/live-first-database.sh fresh
+
+      - name: The page a user sees first
+        if: matrix.case == 'fresh'
+        run: |
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=1280,800 \
+            --virtual-time-budget=20000 --screenshot=first-page.png http://127.0.0.1:18069/
+      - uses: actions/upload-artifact@v4
+        if: matrix.case == 'fresh'
+        with:
+          name: first-page
+          path: first-page.png
+
+      - name: Upgrade a host of the previous release
+        if: matrix.case == 'upgrade'
+        run: |
+          mv .older "$RUNNER_TEMP/older"
+          tests/live-first-database.sh upgrade "$RUNNER_TEMP/older"

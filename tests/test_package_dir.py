@@ -27,7 +27,8 @@ odoo_secret_placeholder() { :; }
 odoo_render_conf_secret() { QL_SECRET_CHANGED=0; }
 odoo_check_db_password() { :; }
 odoo_reconcile_resources() { :; }
-odoo_databases() { :; }
+odoo_fetch_public_addons() { :; }
+odoo_ensure_first_database() { :; }
 ql_apply_units() { :; }
 ql_wait_http() { :; }
 ql_wait_container_healthy() { :; }

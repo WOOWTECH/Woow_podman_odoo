@@ -14,7 +14,8 @@
 #   --dry-run           render and validate, report what would change, touch nothing
 #
 # Order: preflight -> env -> guards -> addons dir -> render -> dry-run -> pull -> image-account probe
-# -> secrets and odoo.conf secret -> install -> start the database -> start Odoo -> smoke.
+# -> secrets and odoo.conf secret -> install -> start the database -> create the first database when
+# there is none -> start Odoo -> smoke.
 # The Cockpit settings page (config/settings.json) writes ~/.config/odoo18/odoo18.env and runs this script.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -115,6 +116,7 @@ done
 
 # ---- 6. images, image accounts, secrets -------------------------------------------------------------
 ql_pull_images "$WORK/out"
+odoo_fetch_public_addons
 if [[ $dry == 0 ]]; then
   odoo_check_image_account "$DB_IMAGE" postgres 999 999
   odoo_check_db_volume_major "$DB_IMAGE"
@@ -164,7 +166,7 @@ fi
 ((restart_gateway == 0)) || ql_mark_changed "$APP" odoo-gateway.service
 if ((no_start)); then
   systemctl --user daemon-reload
-  ql_info "installed; not started (--no-start). Start with: systemctl --user start odoo-db.service odoo.service"
+  ql_info "installed; not started (--no-start). Run scripts/install.sh to create the first database and start, or start with: systemctl --user start odoo-db.service odoo.service"
   odoo_record_package_dir
   exit 0
 fi
@@ -182,6 +184,10 @@ odoo18-postgres-password secret. The volume odoo18-db-data already held a cluste
 POSTGRES_PASSWORD_FILE only applies to an empty volume, so the role still uses whatever password it
 was created with -- possibly the one this repository published before 2026-09. Point the role at the
 recorded secret with: scripts/rotate-secrets.sh --db"
+default_db=$(ql_env_get WOOW_ODOO_DEFAULT_DB '')
+if [[ -n $default_db && $tenant_cloud != True ]]; then
+  odoo_ensure_first_database "$default_db"
+fi
 if [[ $tenant_cloud == True ]]; then
   if [[ $ODOO_TENANT_FRESH == 1 ]]; then
     "$REPO/scripts/upgrade-gate.sh" --image "$ODOO_IMAGE" --adopt-fresh
@@ -207,30 +213,6 @@ host=$(app_local_host "$(ql_env_get WOOW_ODOO_BIND)")
 port=$(ql_env_get WOOW_ODOO_PORT)
 ql_wait_http "http://$host:$port/web/health" '200' 120 || ql_die "Odoo does not answer on $host:$port"
 
-# Optional first-run bootstrap. Never re-run -i base on an existing database: it can reset
-# noupdate records such as the first administrator. A partial database fails loudly.
-default_db=$(ql_env_get WOOW_ODOO_DEFAULT_DB '')
-if [[ -n $default_db && $tenant_cloud != True ]]; then
-  dbs=$(odoo_databases) || ql_die "cannot list Odoo databases before bootstrap"
-  if grep -qxF "$default_db" <<<"$dbs"; then
-    installed=$(podman exec odoo18-db psql -X -U odoo -d "$default_db" -Atc \
-      "SELECT string_agg(name || ':' || state, ',' ORDER BY name) FROM ir_module_module WHERE name IN ('base','web')" 2>/dev/null) \
-      || ql_die "$default_db exists but its module state cannot be read; refusing to initialize it again"
-    [[ $installed == 'base:installed,web:installed' ]] \
-      || ql_die "$default_db exists but base/web are not fully installed ($installed); manual recovery is required"
-    ql_info "database $default_db already initialized (kept)"
-  else
-    [[ $(ql_env_get WOOW_ODOO_BIND) == 127.0.0.1 ]] \
-      || ql_die "first-run database bootstrap requires loopback binding; change WOOW_ODOO_BIND after initialization"
-    [[ $(ql_env_get WOOW_ODOO_LIST_DB) == True ]] \
-      || ql_die "first-run database bootstrap requires WOOW_ODOO_LIST_DB=True"
-    "$REPO/scripts/init-db.py" --database "$default_db" \
-      --admin-login "$(ql_env_get WOOW_ODOO_ADMIN_LOGIN)" \
-      --lang "$(ql_env_get WOOW_ODOO_LANG zh_TW)" --url "http://127.0.0.1:$port" \
-      || ql_die "database bootstrap failed; inspect the database before retrying"
-  fi
-fi
-
 # PaaS tenant cloud serves exactly one database. Create/verify it while the Odoo database
 # service is temporarily enabled on loopback, then hide the manager and pin the database.
 if [[ $tenant_cloud == True ]]; then
@@ -252,18 +234,23 @@ if ((no_smoke == 0)); then
   "$REPO/tests/smoke.sh" || ql_die "tests/smoke.sh failed; see the FAIL lines above"
 fi
 entry_url="http://$host:$port/"
-entry_note='create the first database in the database manager'
+entry_note='create the first database in the database manager' login_line=''
 if [[ $gateway_enabled == True ]]; then
   entry_url="http://$gateway_host:$gateway_port/"
   entry_note='gateway; create a database with scripts/init-db.py (database manager is blocked here)'
 fi
 if [[ -n $default_db ]]; then
-  entry_note="database $default_db initialized; sign in with $(ql_env_get WOOW_ODOO_ADMIN_LOGIN)"
+  entry_note="database $default_db"
+  if podman secret exists "odoo18-$default_db-admin-password"; then
+    login_line="  Sign in as       $(ql_env_get WOOW_ODOO_ADMIN_LOGIN)
+  Password         (private terminal) podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-$default_db-admin-password
+"
+  fi
 fi
 cat >&2 <<EOF
 $APP is installed and healthy.
   Odoo             $entry_url   ($entry_note)
-  Master password  (private terminal) podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-admin-password
+${login_line}  Master password  (private terminal) podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-admin-password
   Addons           $addons (read-only in the container; restart odoo.service after changes)
   Settings         $ENV_FILE (edit, then run scripts/install.sh again)
 EOF

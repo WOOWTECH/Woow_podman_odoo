@@ -2,6 +2,9 @@
 # scripts/odoo-helpers.sh: Odoo-specific helpers, sourced after scripts/common.sh. Every function
 # that handles a password keeps it in shell variables and pipes; none of them prints one.
 
+# The first database is built under this name; odoo_databases never lists it.
+ODOO_FIRST_DB_STAGE=woow_first_setup
+
 # Podman system reset can remove resources while their generated systemd oneshot units still show
 # active. Restart only such stale units; inactive dependencies are started by the normal unit path.
 odoo_db_volume_name() {
@@ -79,9 +82,9 @@ odoo_render_conf_secret() {
   cron=$(ql_env_get WOOW_ODOO_MAX_CRON_THREADS 1)
   level=$(ql_env_get WOOW_ODOO_LOG_LEVEL '')
   db_name_line=''
-  # Setting db_name on the first start makes Odoo initialize the database itself with
-  # its default admin/admin account, before init-db.py can set the requested login.
-  # Pin the name only after the database manager has created and verified it.
+  # With db_name set, Odoo initializes a missing database itself with its default admin/admin
+  # account. Generic mode therefore relies on dbfilter; tenant mode pins the name only after
+  # the database has been created and verified.
   if [[ $(ql_env_get WOOW_ODOO_TENANT_CLOUD False) == True && $list == False ]]; then
     db_name_line="db_name = $(ql_env_get WOOW_ODOO_DEFAULT_DB)"
   fi
@@ -241,7 +244,113 @@ odoo_databases() {
     return
   fi
   podman exec odoo18-db psql -X -U odoo -d postgres -Atc \
-    "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate AND datname <> 'postgres' ORDER BY 1"
+    "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate AND datname NOT IN ('postgres', '$ODOO_FIRST_DB_STAGE') ORDER BY 1"
+}
+
+# ---- the first database (generic mode) --------------------------------------------------------------
+# odoo_fetch_public_addons: download the modules of config/woow-addons.lock.json once per lock.
+odoo_fetch_public_addons() {
+  local dir
+  [[ $(ql_env_get WOOW_ODOO_TENANT_CLOUD False) != True ]] || return 0
+  dir=$(ql_expand_home "$(odoo_public_addons_dir)")
+  [[ ! -d $dir ]] || return 0
+  if [[ ${QL_DRY_RUN:-0} == 1 ]]; then ql_info "[dry-run] would download the WoowTech modules to $dir"; return 0; fi
+  command -v git >/dev/null || ql_die "git is needed to download the WoowTech modules; install it and run again"
+  python3 "$REPO/scripts/fetch_woow_addons.py" "$REPO/config/woow-addons.lock.json" "$dir" >/dev/null \
+    || ql_die "could not download the WoowTech modules from GitHub; nothing was changed, run again when the network is back"
+  ql_info "downloaded the WoowTech modules to $dir"
+}
+
+# odoo_ensure_first_database <name>: create the database when this host has none; never touch an
+# existing one, and never add one beside databases that are already there.
+odoo_ensure_first_database() {
+  local db=$1 dbs installed filter
+  dbs=$(odoo_databases) || ql_die "cannot list the Odoo databases"
+  if grep -qxF -- "$db" <<<"$dbs"; then
+    installed=$(podman exec odoo18-db psql -X -U odoo -d "$db" -Atc \
+      "SELECT string_agg(name || ':' || state, ',' ORDER BY name) FROM ir_module_module WHERE name IN ('base','web')" 2>/dev/null) \
+      || ql_die "$db exists but its module state cannot be read; refusing to initialize it again"
+    [[ $installed == 'base:installed,web:installed' ]] \
+      || ql_die "$db exists but base/web are not fully installed ($installed); manual recovery is required"
+    ql_info "database $db already initialized (kept)"
+    return 0
+  fi
+  if [[ -n $dbs ]]; then
+    ql_die "this host already has databases (${dbs//$'\n'/ }) but not $db; nothing was created or changed in them.
+To serve one of them:  scripts/install.sh --set WOOW_ODOO_DEFAULT_DB=<name> --set 'WOOW_ODOO_DB_FILTER=^<name>\$'
+To serve all of them:  scripts/install.sh --set WOOW_ODOO_DEFAULT_DB= --set WOOW_ODOO_ADMIN_LOGIN= --set WOOW_ODOO_DB_FILTER= --set WOOW_ODOO_LIST_DB=True"
+  fi
+  filter=$(ql_env_get WOOW_ODOO_DB_FILTER '')
+  [[ -z $filter || $filter == "^$db\$" ]] \
+    || ql_die "WOOW_ODOO_DB_FILTER=$filter would hide the new database $db; set it to ^$db\$ or leave it empty"
+  odoo_create_first_database "$db"
+}
+
+# odoo_create_first_database <name>: the same first database a new Woow PaaS Odoo has. It is built as
+# $ODOO_FIRST_DB_STAGE before Odoo serves and renamed when complete, so an interrupted run leaves
+# nothing that looks like a finished database and the next run starts over.
+odoo_create_first_database() {
+  local db=$1 stage=$ODOO_FIRST_DB_STAGE lang secret modules log_dir log c
+  local -a run
+  lang=$(ql_env_get WOOW_ODOO_LANG zh_TW)
+  modules=$(python3 "$REPO/scripts/fetch_woow_addons.py" --install-list "$REPO/config/woow-addons.lock.json") \
+    || ql_die "cannot read config/woow-addons.lock.json"
+  secret=odoo18-$db-admin-password
+  ql_secret_ensure "$secret" random:44
+  log_dir=$(app_state_dir)/bootstrap
+  (umask 077 && mkdir -p "$log_dir")
+  log=$log_dir/$db-init.log
+  # Odoo does not serve meanwhile: its scheduler would open the half-built database.
+  systemctl --user stop odoo-gateway.service odoo.service 2>/dev/null || true
+  systemctl --user start odoo-web-data-volume.service
+  for c in odoo18-bootstrap odoo18-set-admin odoo18-first-files; do
+    podman rm -f -t 0 --ignore "$c" >/dev/null || ql_die "cannot remove the container $c of an interrupted run"
+  done
+  run=(--rm -i --network odoo18-network
+    --volume odoo18-web-data:/var/lib/odoo
+    --volume "$(ql_expand_home "$(ql_env_get WOOW_ODOO_ADDONS_DIR)"):/mnt/extra-addons:ro,Z"
+    --volume "$(ql_expand_home "$(odoo_public_addons_dir)"):/opt/woow/public-addons:ro,z"
+    --secret odoo18-odoo-conf,type=mount,target=/etc/odoo/odoo.conf,uid=100,gid=101,mode=0400)
+
+  ql_info "creating database $db with the WoowTech modules; this is done once and takes a few minutes"
+  podman exec odoo18-db dropdb -U odoo --if-exists --force "$stage" >/dev/null 2>&1 \
+    || ql_die "cannot remove the unfinished database of an interrupted run"
+  odoo_first_files "$stage" ''
+  podman exec odoo18-db createdb -U odoo -O odoo --template=template0 --encoding=UTF8 --lc-collate=C "$stage" \
+    || ql_die "cannot create the first database"
+  podman exec odoo18-db psql -X -q -v ON_ERROR_STOP=1 -U odoo -d "$stage" -c \
+    'CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS vector' >/dev/null \
+    || ql_die "cannot initialize pg_trgm/vector in the first database"
+  (umask 077 && : >"$log")
+  podman run "${run[@]}" --name odoo18-bootstrap --entrypoint odoo "$ODOO_IMAGE" \
+    -c /etc/odoo/odoo.conf -d "$stage" -i "base,$modules" --load-language="$lang" --without-demo=all \
+    --workers=0 --max-cron-threads=0 --no-http --stop-after-init </dev/null >>"$log" 2>&1 \
+    || ql_die "installing the first database failed; see $log. Running scripts/install.sh again starts over"
+  podman run "${run[@]}" --name odoo18-set-admin \
+    --secret "$secret,type=mount,target=first_admin_password,uid=100,gid=101,mode=0400" \
+    -e WOOW_ADMIN_LOGIN="$(ql_env_get WOOW_ODOO_ADMIN_LOGIN)" -e WOOW_INSTALL_LIST="$modules" -e WOOW_LANG="$lang" \
+    -e WOOW_ADMIN_PASSWORD_FILE=/run/secrets/first_admin_password \
+    --entrypoint odoo "$ODOO_IMAGE" shell -c /etc/odoo/odoo.conf -d "$stage" --no-http \
+    <"$REPO/scripts/first_database.py" >>"$log" 2>&1 \
+    || ql_die "finishing the first database failed; see $log. Running scripts/install.sh again starts over"
+  # Files first: a stop between the two leaves the stage database, which starts over.
+  odoo_first_files "$stage" "$db"
+  podman exec odoo18-db psql -X -q -v ON_ERROR_STOP=1 -U odoo -d postgres \
+    -c "ALTER DATABASE $stage RENAME TO $db" >/dev/null || ql_die "cannot name the first database $db"
+  ql_info "database $db is ready"
+}
+
+# odoo_first_files <stage> <db>: give the stage filestore its final name, or remove it when <db> is empty.
+# Files an earlier database of that name left behind are kept beside it.
+odoo_first_files() {
+  # shellcheck disable=SC2016 # expanded by the sh in the container
+  podman run --rm --network none --name odoo18-first-files --volume odoo18-web-data:/var/lib/odoo \
+    --entrypoint sh "$ODOO_IMAGE" -ec '
+      mkdir -p /var/lib/odoo/filestore && cd /var/lib/odoo/filestore
+      if [ -z "$2" ]; then rm -rf -- "./$1"; exit 0; fi
+      [ ! -e "./$2" ] || mv -- "./$2" "./$2.before-first-database-$(date +%s)"
+      [ ! -e "./$1" ] || mv -- "./$1" "./$2"' _ "$1" "$2" \
+    || ql_die "cannot prepare the filestore of the first database"
 }
 
 # Tenant cloud's first-run database must use Odoo's template0/C collation and expose both

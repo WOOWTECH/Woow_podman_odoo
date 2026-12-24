@@ -338,7 +338,7 @@ SAMPLES = {
     'timezone': 'Asia/Taipei', 'log_level': 'debug', 'email_from': 'odoo+notify@example.com',
     'smtp_server': 'smtp.example.com', 'smtp_port': 465, 'smtp_ssl': False, 'smtp_user': 'mailer@example.com',
     'smtp_password': SAMPLE_PASSWORD, 'workers': 3, 'max_cron_threads': 2, 'limit_time_cpu': 60, 'limit_time_real': 120,
-    'limit_time_real_cron': '900', 'limit_request': 8192, 'list_db': False, 'db_filter': '^odoo$',
+    'limit_time_real_cron': '900', 'limit_request': 8192, 'list_db': True, 'db_filter': '^shop$',
 }
 
 # A podman stand-in for the installer's own shell code: secrets are files under $FAKE_PODMAN (labels next to them),
@@ -445,8 +445,8 @@ class Installer(unittest.TestCase):
         self.assertEqual(conf.returncode, 0, conf.stderr)
         lines = (self.root / 'odoo.conf').read_text(encoding='utf-8').splitlines()
         for line in ('log_level = debug', 'workers = 3', 'max_cron_threads = 2', 'limit_time_cpu = 60',
-                     'limit_time_real = 120', 'limit_time_real_cron = 900', 'limit_request = 8192', 'list_db = False',
-                     'dbfilter = ^odoo$', 'email_from = odoo+notify@example.com', 'smtp_server = smtp.example.com',
+                     'limit_time_real = 120', 'limit_time_real_cron = 900', 'limit_request = 8192', 'list_db = True',
+                     'dbfilter = ^shop$', 'email_from = odoo+notify@example.com', 'smtp_server = smtp.example.com',
                      'smtp_port = 465', 'smtp_ssl = False', 'smtp_user = mailer@example.com',
                      f'smtp_password = {SAMPLE_PASSWORD}'):
             self.assertIn(line, lines)

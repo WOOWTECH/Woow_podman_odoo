@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.2.0 — 2026-12-24
+
+- A new host opens on the login page of a finished database. When there is no database, `scripts/install.sh`
+  creates `odoo` before Odoo starts, with what a new Woow PaaS Odoo has: mail and the ten WoowTech modules
+  pinned in `config/woow-addons.lock.json`, Traditional Chinese, Asia/Taipei, Taiwan, TWD, no demo data. The
+  administrator is `admin` (`WOOW_ODOO_ADMIN_LOGIN`); the password is generated into the Podman secret
+  `odoo18-odoo-admin-password`, and the installer prints the command that shows it.
+- New settings files default to `WOOW_ODOO_DEFAULT_DB=odoo`, `WOOW_ODOO_ADMIN_LOGIN=admin`,
+  `WOOW_ODOO_LIST_DB=False` and `WOOW_ODOO_DB_FILTER=^odoo$`. **Existing settings files and databases are not
+  changed**: an upgraded host keeps its database manager and gets no new database or installed module.
+- The database is built under another name and renamed when complete, so an interrupted install starts over
+  instead of leaving a partial database. The installer never adds a database beside existing ones.
+- Creating the first database no longer needs loopback binding or an open database manager.
+- The WoowTech modules are downloaded from GitHub (this needs `git`) and mounted read-only as the last
+  addons path. The first install after this update restarts Odoo once for that mount. The tenant profile
+  keeps using the modules of its image.
+- `scripts/restore.sh` warns when `WOOW_ODOO_DB_FILTER` hides a restored database.
+- CI runs the installer on a real host: first install, interrupted install, repeated install, and an
+  upgrade from 2.1.0 with existing data.
+
 ## 2.1.0 — 2026-12-15
 
 This is the Podman package version. The application remains Odoo 18 and the bundled

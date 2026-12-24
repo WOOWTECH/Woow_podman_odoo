@@ -157,9 +157,7 @@ fi
 
 # A7 the generated master password works, the old default "admin" does not. Uses the database
 # service's "drop" on a name that does not exist: the password is checked, nothing is dropped.
-if [[ $(ql_env_get WOOW_ODOO_LIST_DB True) != True ]]; then
-  warn "A7 skipped: WOOW_ODOO_LIST_DB=False blocks the database service"
-elif [[ -n $admin_pw ]]; then
+if [[ -n $admin_pw ]]; then
   absent=woow_smoke_absent_$$_$RANDOM
   rpc() { # rpc <master password> -> response body
     local body=$TMP/rpc.json pw=${1//\\/\\\\}
@@ -170,7 +168,9 @@ elif [[ -n $admin_pw ]]; then
     rm -f "$body"
   }
   out=$(rpc "$admin_pw")
-  if [[ $out == *'"result": false'* || $out == *'"result":false'* ]]; then pass "A7 the generated master password is accepted"; else fail "A7 the generated master password was not accepted"; fi
+  if [[ $(ql_env_get WOOW_ODOO_LIST_DB True) != True ]]; then
+    if [[ $out == *AccessDenied* || $out == *'Access Denied'* ]]; then pass "A7 the database manager is closed"; else fail "A7 WOOW_ODOO_LIST_DB=False but the database service answers"; fi
+  elif [[ $out == *'"result": false'* || $out == *'"result":false'* ]]; then pass "A7 the generated master password is accepted"; else fail "A7 the generated master password was not accepted"; fi
   out=$(rpc admin)
   if [[ $out == *AccessDenied* || $out == *'Access Denied'* ]]; then pass "A7 master password 'admin' is rejected"; else fail "A7 master password 'admin' was not rejected"; fi
 fi
@@ -219,6 +219,15 @@ if [[ $(ql_env_get WOOW_ODOO_TENANT_CLOUD False) == True ]]; then
   else
     fail 'T1 tenant database manager/filter are not locked down'
   fi
+fi
+
+# A10 a host that serves one database opens on its login page
+filter=$(ql_env_get WOOW_ODOO_DB_FILTER '')
+filter=${filter#^} filter=${filter%\$}
+if [[ -n $filter ]] && odoo_databases | grep -qxF -- "$filter"; then
+  page=$(curl -sL -m 60 "$url/web/login" || true)
+  if [[ $page == *'name="login"'* && $page == *'name="password"'* ]]; then pass "A10 the login page of $filter answers"; else fail "A10 /web/login is not the login page of $filter"; fi
+  if [[ $(ql_env_get WOOW_ODOO_LIST_DB True) != True && $page == */web/database/manager* ]]; then fail "A10 the login page offers the database manager"; fi
 fi
 
 # A9 addons are mounted read-only and the host directory keeps its owner
