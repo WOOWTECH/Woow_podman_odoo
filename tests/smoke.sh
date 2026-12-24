@@ -224,7 +224,7 @@ fi
 # A10 a host that serves one database opens on its login page
 filter=$(ql_env_get WOOW_ODOO_DB_FILTER '')
 filter=${filter#^} filter=${filter%\$}
-if [[ -n $filter ]] && odoo_databases | grep -qxF -- "$filter"; then
+if [[ -n $filter ]] && grep -qxF -- "$filter" <<<"$(odoo_databases)"; then
   page=$(curl -sL -m 60 "$url/web/login" || true)
   if [[ $page == *'name="login"'* && $page == *'name="password"'* ]]; then pass "A10 the login page of $filter answers"; else fail "A10 /web/login is not the login page of $filter"; fi
   if [[ $(ql_env_get WOOW_ODOO_LIST_DB True) != True && $page == */web/database/manager* ]]; then fail "A10 the login page offers the database manager"; fi

@@ -26,7 +26,7 @@ fail() {
 expect() { [[ $2 == "$3" ]] || fail "$1: got '$2', expected '$3'"; }
 sql() { podman exec odoo18-db psql -X -U odoo -d "$1" -v ON_ERROR_STOP=1 -Atqc "$2"; }
 databases() { sql postgres "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'"; }
-manager() { curl -fsSL -m 60 "$URL/web/login" | grep -q /web/database/manager && echo open || echo closed; }
+manager() { curl -fsSL -m 60 "$URL/web/login" | grep /web/database/manager >/dev/null && echo open || echo closed; }
 
 fresh() {
   local began wanted created log front
