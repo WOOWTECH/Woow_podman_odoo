@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.3 — 2026-12-25
+
+- LiveChat LINE Integration 18.0.2.0.10: the notices it posts for the staff where nobody is logged in
+  (scheduled jobs, LINE webhook) stay in Traditional Chinese on a zh_TW site. With 18.0.2.0.9 of 2.2.2 they
+  were English there. Notices shown to a staff member who is sending were not affected.
+
 ## 2.2.2 — 2026-12-25
 
 - The downloaded WoowTech modules are updated: Document Management has an app icon (the app menu and

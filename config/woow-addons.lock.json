@@ -18,7 +18,7 @@
      "modules": {"woow_line_base": {"path": ".", "version": "18.0.3.4.0"}}},
     {"repo": "https://github.com/WOOWTECH/Woow_odoo_line_liff.git", "commit": "3b018b5c0db92a8f2a64fde3e5d18c23346ed1b9",
      "modules": {"woow_odoo_line_liff": {"path": ".", "version": "18.0.3.5.7"}}},
-    {"repo": "https://github.com/WOOWTECH/woow_odoo_livechat_line.git", "commit": "32cd10018b6e71aff2d518b618d9443cb78e07b3",
-     "modules": {"woow_odoo_livechat_line": {"path": ".", "version": "18.0.2.0.9"}}}
+    {"repo": "https://github.com/WOOWTECH/woow_odoo_livechat_line.git", "commit": "739f158d96675151d6556baf1b9acae15e39bbc4",
+     "modules": {"woow_odoo_livechat_line": {"path": ".", "version": "18.0.2.0.10"}}}
   ]
 }
