@@ -63,6 +63,12 @@ print(xmlrpc.client.ServerProxy(sys.argv[1] + "/xmlrpc/2/common").authenticate("
   shipped=$(python3 -c 'import json, sys; print(" ".join(sorted(n for s in json.load(open(sys.argv[1]))["sources"] for n in s["modules"])))' "$REPO/config/woow-addons.lock.json")
   expect 'WoowTech modules offered in Apps' "$(sql odoo "SELECT string_agg(name, ' ' ORDER BY name COLLATE \"C\") FROM ir_module_module
     WHERE state = 'uninstalled' AND name = ANY(string_to_array('$shipped', ' '))")" "$shipped"
+  # Apps lists a downloaded module by its Traditional Chinese name before it is installed, when its own
+  # zh_TW.po translates the name.
+  named=$(cd "$HOME"/.local/share/odoo18/woow-addons/*/ && grep -l 'ir.module.module,shortdesc:base.module_' -- */i18n/zh_TW.po | cut -d/ -f1 | sort | tr '\n' ' ' | sed 's/ $//')
+  [[ $(wc -w <<<"$named") -ge 6 ]] || fail "only these downloaded modules translate their name: $named"
+  expect 'downloaded modules listed by their Chinese name' "$(sql odoo "SELECT string_agg(name, ' ' ORDER BY name COLLATE \"C\") FROM ir_module_module
+    WHERE name = ANY(string_to_array('$shipped', ' ')) AND coalesce(shortdesc->>'zh_TW', '') <> ''")" "$named"
   expect 'modules installed that Odoo itself does not start with' "$(sql odoo "SELECT count(*) FROM ir_module_module
     WHERE state = 'installed' AND (name LIKE 'woow%' OR name IN ('mail', 'im_livechat', 'portal', 'mail_fetchmail_durable'))")" 0
   expect 'demo data or unfinished modules' "$(sql odoo "SELECT count(*) FROM ir_module_module WHERE demo OR state IN ('to install', 'to upgrade')")" 0

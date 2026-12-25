@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.2 — 2026-12-25
+
+- The downloaded WoowTech modules are updated: Document Management has an app icon (the app menu and
+  *Apps* no longer show the placeholder box); Notification Enhancement, Portal Notification Centre, Portal
+  Discussions and LiveChat LINE Integration have a Traditional Chinese name and description; LiveChat LINE
+  Integration has a new icon and writes its notices for the staff in the user's language.
+- In a database `scripts/install.sh` creates, *Apps* lists the downloaded modules by their Traditional
+  Chinese name and summary before they are installed (when the module provides the translation).
+- On an existing host the new versions are downloaded by `scripts/upgrade.sh` (or `scripts/install.sh`).
+  Modules that are already installed in a database keep their old screens until you upgrade them from
+  *Apps*.
+
 ## 2.2.1 — 2026-12-25
 
 - The database `scripts/install.sh` creates on a new host now starts as Odoo 18 itself does: only the base
