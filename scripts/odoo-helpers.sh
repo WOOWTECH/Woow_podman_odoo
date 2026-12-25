@@ -291,10 +291,12 @@ To serve all of them:  scripts/install.sh --set WOOW_ODOO_DEFAULT_DB= --set WOOW
 # $ODOO_FIRST_DB_STAGE before Odoo serves and renamed when complete, so an interrupted run leaves
 # nothing that looks like a finished database and the next run starts over.
 odoo_create_first_database() {
-  local db=$1 stage=$ODOO_FIRST_DB_STAGE lang secret modules log_dir log c
+  local db=$1 stage=$ODOO_FIRST_DB_STAGE lang secret modules shipped log_dir log c
   local -a run
   lang=$(ql_env_get WOOW_ODOO_LANG zh_TW)
   modules=$(python3 "$REPO/scripts/fetch_woow_addons.py" --install-list "$REPO/config/woow-addons.lock.json") \
+    || ql_die "cannot read config/woow-addons.lock.json"
+  shipped=$(python3 "$REPO/scripts/fetch_woow_addons.py" --shipped-list "$REPO/config/woow-addons.lock.json") \
     || ql_die "cannot read config/woow-addons.lock.json"
   secret=odoo18-$db-admin-password
   ql_secret_ensure "$secret" random:44
@@ -329,7 +331,7 @@ odoo_create_first_database() {
     || ql_die "installing the first database failed; see $log. Running scripts/install.sh again starts over"
   podman run "${run[@]}" --name odoo18-set-admin \
     --secret "$secret,type=mount,target=first_admin_password,uid=100,gid=101,mode=0400" \
-    -e WOOW_ADMIN_LOGIN="$(ql_env_get WOOW_ODOO_ADMIN_LOGIN)" -e WOOW_INSTALL_LIST="$modules" -e WOOW_LANG="$lang" \
+    -e WOOW_ADMIN_LOGIN="$(ql_env_get WOOW_ODOO_ADMIN_LOGIN)" -e WOOW_INSTALL_LIST="$modules" -e WOOW_SHIPPED_LIST="$shipped" -e WOOW_LANG="$lang" \
     -e WOOW_ADMIN_PASSWORD_FILE=/run/secrets/first_admin_password \
     --entrypoint odoo "$ODOO_IMAGE" shell -c /etc/odoo/odoo.conf -d "$stage" --no-http \
     <"$REPO/scripts/first_database.py" >>"$log" 2>&1 \
