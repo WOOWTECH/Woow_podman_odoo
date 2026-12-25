@@ -65,8 +65,8 @@ podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-odoo-admin-
 ```
 
 主機上沒有任何資料庫時，`install.sh` 會在 Odoo 啟動前先建好，內容與 Woow PaaS 新開的 Odoo 相同：資料庫
-`odoo`、繁體中文、台北時區、台灣、TWD、不放示範資料，並安裝郵件與 `config/woow-addons.lock.json` 釘選的 10 個
-WoowTech 模組。只做一次，需要幾分鐘；中途中斷，下次執行會重新建立。已有資料庫的主機不會被更動。
+`odoo`、繁體中文、台北時區、台灣、TWD、不放示範資料。只安裝 Odoo 18 本身的初始模組；`config/woow-addons.lock.json`
+釘選的 10 個 WoowTech 模組放在「應用程式」，需要時自行安裝。只做一次，需要幾分鐘；中途中斷，下次執行會重新建立。已有資料庫的主機不會被更動。
 要用 Email 登入或改資料庫名稱，第一次執行時加上 `--set WOOW_ODOO_ADMIN_LOGIN=me@example.com`，或
 `--set WOOW_ODOO_DEFAULT_DB=shop --set 'WOOW_ODOO_DB_FILTER=^shop$'`。
 
@@ -118,7 +118,7 @@ scripts/install.sh --set WOOW_ODOO_DEFAULT_DB= --set WOOW_ODOO_ADMIN_LOGIN= \
 `scripts/install.sh`，conf secret 會重新算出並重啟 Odoo。
 模組路徑同時包含映像內的 `/opt/woow/addons`、`/opt/woow/ha-addons` 與主機唯讀掛載的 `/mnt/extra-addons`；預設官方映像沒有前兩者。
 `install.sh` 會從 GitHub 下載 WoowTech 模組到 `~/.local/share/odoo18/woow-addons`，唯讀掛載在最後的 `/opt/woow/public-addons`，
-同名時以你自己的模組為準。模組只會裝進安裝器建立的資料庫，其他資料庫只會在「應用程式」看到它們。
+同名時以你自己的模組為準。模組不會自動安裝，只會出現在「應用程式」。
 2.2.0 以前建立的設定檔維持原值，升級後資料庫管理介面照舊顯示。
 PaaS cloud 映像應從有權限的 `paas-odoo-ci` 原始碼及 `Dockerfile.cloud` 建置，透過
 `podman image inspect IMAGE --format '{{index .RepoDigests 0}}'` 取 digest 後填入 `WOOW_ODOO_IMAGE`。

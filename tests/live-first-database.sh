@@ -56,9 +56,15 @@ print(xmlrpc.client.ServerProxy(sys.argv[1] + "/xmlrpc/2/common").authenticate("
   expect administrator "$(sql odoo "SELECT u.login, p.lang, p.tz FROM res_users u JOIN res_partner p ON p.id = u.partner_id WHERE u.id = 2")" 'admin|zh_TW|Asia/Taipei'
   expect company "$(sql odoo "SELECT n.code, c.name FROM res_company o JOIN res_partner p ON p.id = o.partner_id
     JOIN res_country n ON n.id = p.country_id JOIN res_currency c ON c.id = o.currency_id")" 'TW|TWD'
-  wanted=$(python3 -c 'import json, sys; print(" ".join(sorted(json.load(open(sys.argv[1]))["install"])))' "$REPO/config/woow-addons.lock.json")
+  wanted=$(python3 -c 'import json, sys; print(" ".join(sorted(["base", "web", *json.load(open(sys.argv[1]))["install"]])))' "$REPO/config/woow-addons.lock.json")
   expect modules "$(sql odoo "SELECT string_agg(name, ' ' ORDER BY name COLLATE \"C\") FROM ir_module_module
     WHERE state = 'installed' AND name = ANY(string_to_array('$wanted', ' '))")" "$wanted"
+  # A new database starts as Odoo 18 itself does: the downloaded modules wait in Apps.
+  shipped=$(python3 -c 'import json, sys; print(" ".join(sorted(n for s in json.load(open(sys.argv[1]))["sources"] for n in s["modules"])))' "$REPO/config/woow-addons.lock.json")
+  expect 'WoowTech modules offered in Apps' "$(sql odoo "SELECT string_agg(name, ' ' ORDER BY name COLLATE \"C\") FROM ir_module_module
+    WHERE state = 'uninstalled' AND name = ANY(string_to_array('$shipped', ' '))")" "$shipped"
+  expect 'modules installed that Odoo itself does not start with' "$(sql odoo "SELECT count(*) FROM ir_module_module
+    WHERE state = 'installed' AND (name LIKE 'woow%' OR name IN ('mail', 'im_livechat', 'portal', 'mail_fetchmail_durable'))")" 0
   expect 'demo data or unfinished modules' "$(sql odoo "SELECT count(*) FROM ir_module_module WHERE demo OR state IN ('to install', 'to upgrade')")" 0
   say 'login page, sign-in, modules and Taiwan defaults are right'
 

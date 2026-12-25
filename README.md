@@ -71,8 +71,9 @@ podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-odoo-admin-
 ```
 
 On a host without any database, `install.sh` creates one before Odoo starts, the same way a new Woow
-PaaS Odoo is made: database `odoo`, Traditional Chinese, Asia/Taipei, Taiwan, TWD, no demo data, mail
-and the ten WoowTech modules pinned in `config/woow-addons.lock.json`. This takes a few minutes, once.
+PaaS Odoo is made: database `odoo`, Traditional Chinese, Asia/Taipei, Taiwan, TWD, no demo data. Only
+what Odoo 18 itself starts with is installed; the ten WoowTech modules pinned in
+`config/woow-addons.lock.json` wait in *Apps* until you install them. This takes a few minutes, once.
 An interrupted run starts over next time. A host that already has a database is never changed. To sign
 in with an email address, or to use another name, add for example
 `--set WOOW_ODOO_ADMIN_LOGIN=me@example.com` or
@@ -129,8 +130,8 @@ template, then run `scripts/install.sh`: the conf secret is re-rendered and Odoo
 The config includes `/opt/woow/addons` and `/opt/woow/ha-addons` for modules baked into a curated image and
 `/mnt/extra-addons` for host modules. The stock image has no `/opt/woow/addons` directory.
 `install.sh` downloads the WoowTech modules from GitHub to `~/.local/share/odoo18/woow-addons` and mounts
-them last at `/opt/woow/public-addons`, so your own copy of a module wins. They are installed only into a
-database the installer creates; elsewhere they just appear in *Apps*.
+them last at `/opt/woow/public-addons`, so your own copy of a module wins. They are never installed for
+you: they appear in *Apps*.
 Registry credentials belong in Podman's private auth store, never in this env file.
 Settings files written before 2.2.0 keep their values: an upgraded host shows its database manager as before.
 For a PaaS cloud image, build from an authorized `paas-odoo-ci` checkout with its
