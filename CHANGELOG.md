@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.1 — 2026-12-25
+
+- The database `scripts/install.sh` creates on a new host now starts as Odoo 18 itself does: only the base
+  modules are installed, and the app menu shows *Apps* and *Settings*. Mail and the ten WoowTech modules are
+  no longer installed for you. The modules are still downloaded and mounted, and are installed from *Apps*
+  when wanted.
+- **Existing databases are not changed**: nothing is uninstalled and nothing is added.
+
 ## 2.2.0 — 2026-12-24
 
 - A new host opens on the login page of a finished database. When there is no database, `scripts/install.sh`

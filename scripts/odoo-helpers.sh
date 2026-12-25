@@ -286,7 +286,8 @@ To serve all of them:  scripts/install.sh --set WOOW_ODOO_DEFAULT_DB= --set WOOW
   odoo_create_first_database "$db"
 }
 
-# odoo_create_first_database <name>: the same first database a new Woow PaaS Odoo has. It is built as
+# odoo_create_first_database <name>: the same first database a new Woow PaaS Odoo has: what Odoo 18
+# itself starts with, the WoowTech modules of config/woow-addons.lock.json left in Apps. It is built as
 # $ODOO_FIRST_DB_STAGE before Odoo serves and renamed when complete, so an interrupted run leaves
 # nothing that looks like a finished database and the next run starts over.
 odoo_create_first_database() {
@@ -312,7 +313,7 @@ odoo_create_first_database() {
     --volume "$(ql_expand_home "$(odoo_public_addons_dir)"):/opt/woow/public-addons:ro,z"
     --secret 'odoo18-odoo-conf,type=mount,target=/etc/odoo/odoo.conf,uid=100,gid=101,mode=0400')
 
-  ql_info "creating database $db with the WoowTech modules; this is done once and takes a few minutes"
+  ql_info "creating database $db; this is done once and takes a few minutes"
   podman exec odoo18-db dropdb -U odoo --if-exists --force "$stage" >/dev/null 2>&1 \
     || ql_die "cannot remove the unfinished database of an interrupted run"
   odoo_first_files "$stage" ''
@@ -323,7 +324,7 @@ odoo_create_first_database() {
     || ql_die "cannot initialize pg_trgm/vector in the first database"
   (umask 077 && : >"$log")
   podman run "${run[@]}" --name odoo18-bootstrap --entrypoint odoo "$ODOO_IMAGE" \
-    -c /etc/odoo/odoo.conf -d "$stage" -i "base,$modules" --load-language="$lang" --without-demo=all \
+    -c /etc/odoo/odoo.conf -d "$stage" -i "base${modules:+,$modules}" --load-language="$lang" --without-demo=all \
     --workers=0 --max-cron-threads=0 --no-http --stop-after-init </dev/null >>"$log" 2>&1 \
     || ql_die "installing the first database failed; see $log. Running scripts/install.sh again starts over"
   podman run "${run[@]}" --name odoo18-set-admin \
