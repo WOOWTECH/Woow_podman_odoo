@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Live Chat AI (`im_livechat_ai`) 18.0.2.4.2. While no operator is online, visitors still see the chat button and the
+  AI receives them; a visitor who asks for a person is asked for contact details, the operators are notified and the
+  AI keeps answering. This is on for every channel whose AI is on and can answer, so AI usage outside office hours
+  goes up; untick "Answer When No Operator Is Online" on the channel's "AI Assistant" tab to keep the old behaviour.
+  When several visitors ask for a person at almost the same time, every conversation now notifies the operators.
+- **Databases that already have Live Chat AI installed** must upgrade the module right after this update: *Apps* >
+  Live Chat AI Integration > Upgrade, or `scripts/upgrade.sh --update-modules` (updates every module of every
+  database). The new version needs new database columns; until then Live Chat reports errors. The upgrade
+  overwrites this module's translations you edited yourself: export them first. Other databases are not affected.
+
 ## 2.2.4 — 2026-12-29
 
 - The WoowTech AI modules are downloaded as well, the same set as a Woow PaaS Odoo has: Live Chat AI (`im_livechat_ai`
