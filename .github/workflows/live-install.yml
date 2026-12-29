@@ -22,14 +22,15 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        case: [fresh, upgrade]
+        case: [fresh, upgrade, nodb]
     env:
       WOOW_DISPOSABLE_HOST: 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        if: matrix.case == 'upgrade'
+        if: matrix.case == 'upgrade' || matrix.case == 'nodb'
         with:
           ref: v2.1.0
           path: .older
@@ -62,3 +63,9 @@ jobs:
         run: |
           mv .older "$RUNNER_TEMP/older"
           tests/live-first-database.sh upgrade "$RUNNER_TEMP/older"
+
+      - name: Upgrade a host of the previous release that has no database, with /web/health asked meanwhile
+        if: matrix.case == 'nodb'
+        run: |
+          mv .older "$RUNNER_TEMP/older"
+          tests/live-first-database.sh nodb "$RUNNER_TEMP/older"
