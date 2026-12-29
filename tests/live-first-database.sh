@@ -8,6 +8,9 @@
 #   WOOW_DISPOSABLE_HOST=1 tests/live-first-database.sh upgrade <older checkout>
 #       a host installed by the older release, with a database made by hand, is upgraded: the same
 #       database, the database manager still open, nothing created
+#   WOOW_DISPOSABLE_HOST=1 tests/live-first-database.sh nodb <older checkout>
+#       a host installed by the older release without any database is upgraded while /web/health is
+#       asked every half second: the smoke test's probe database is gone and Odoo still answers 200
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -110,9 +113,26 @@ upgrade() {
   say 'an older host keeps its database, its data and its database manager'
 }
 
+nodb() {
+  local old=$1 poller stop
+  "$old/scripts/install.sh" --accept-defaults || fail 'the older release does not install'
+  expect databases "$(databases)" ''
+  stop=$(mktemp -u)
+  (while [[ ! -e $stop ]]; do curl -s -o /dev/null -m 2 "$URL/web/health" || true; sleep 0.5; done) &
+  poller=$!
+  "$REPO/scripts/upgrade.sh" || { touch "$stop"; wait "$poller" || true; fail 'upgrade.sh failed'; }
+  touch "$stop"
+  wait "$poller" || true
+  rm -f "$stop"
+  expect 'databases left by the upgrade' "$(databases)" ''
+  expect '/web/health' "$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$URL/web/health")" 200
+  say 'an older host without a database keeps answering while it is upgraded and probed'
+}
+
 case ${1:-} in
   fresh) fresh ;;
+  nodb) [[ -x ${2:-}/scripts/install.sh ]] || fail 'nodb needs the older checkout'; nodb "$(cd "$2" && pwd -P)" ;;
   upgrade) [[ -x ${2:-}/scripts/install.sh ]] || fail 'upgrade needs the older checkout'; upgrade "$(cd "$2" && pwd -P)" ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac
 say ok

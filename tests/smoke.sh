@@ -36,9 +36,9 @@ fail() { printf 'FAIL %s\n' "$*"; nfail=$((nfail + 1)); }
 warn() { printf 'WARN %s\n' "$*"; nwarn=$((nwarn + 1)); }
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/odoo-smoke.XXXXXX")
 chmod 700 "$TMP"
-probe_db=''
+probe_db='' db_actor=odoo
 cleanup() {
-  [[ -z $probe_db ]] || podman exec odoo18-db dropdb -U odoo --if-exists "$probe_db" >/dev/null 2>&1 || true
+  [[ -z $probe_db ]] || podman exec odoo18-db dropdb -U "$db_actor" --if-exists --force "$probe_db" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -191,7 +191,14 @@ if podman exec odoo18-db createdb -U "$db_actor" "$probe_db" >/dev/null 2>&1 \
 else
   fail "A8 pgvector: expected $want_vec, got '${got:-error}'"
 fi
-podman exec odoo18-db dropdb -U "$db_actor" --if-exists "$probe_db" >/dev/null 2>&1 && probe_db=''
+# --force: Odoo opens the probe database when a request arrives meanwhile (with the database manager
+# open, no filter and no other database it is the only one Odoo can serve), and a plain dropdb then
+# fails. A probe database left behind makes every Odoo request, /web/health included, answer 500.
+if podman exec odoo18-db dropdb -U "$db_actor" --if-exists --force "$probe_db" >/dev/null 2>&1; then
+  probe_db=''
+else
+  fail "A8 could not remove the probe database $probe_db"
+fi
 
 if [[ $(ql_env_get WOOW_ODOO_TENANT_CLOUD False) == True ]]; then
   flags=$(podman exec odoo18-db psql -X -U postgres -d postgres -Atqc \
