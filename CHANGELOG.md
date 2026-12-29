@@ -3,14 +3,20 @@
 ## Unreleased
 
 - Live Chat AI (`im_livechat_ai`) 18.0.2.4.2. While no operator is online, visitors still see the chat button and the
-  AI receives them; a visitor who asks for a person is asked for contact details, the operators are notified and the
-  AI keeps answering. This is on for every channel whose AI is on and can answer, so AI usage outside office hours
-  goes up; untick "Answer When No Operator Is Online" on the channel's "AI Assistant" tab to keep the old behaviour.
-  When several visitors ask for a person at almost the same time, every conversation now notifies the operators.
-- **Databases that already have Live Chat AI installed** must upgrade the module right after this update: *Apps* >
-  Live Chat AI Integration > Upgrade, or `scripts/upgrade.sh --update-modules` (updates every module of every
-  database). The new version needs new database columns; until then Live Chat reports errors. The upgrade
-  overwrites this module's translations you edited yourself: export them first. Other databases are not affected.
+  AI receives them; a visitor who asks for a person is asked for contact details, every internal operator of the
+  channel joins the conversation and is notified, and the AI keeps answering. This is on for every channel whose AI
+  is on and can answer, so AI usage outside office hours goes up; untick "Answer When No Operator Is Online" on the
+  channel's "AI Assistant" tab to keep the old behaviour. When several visitors ask for a person at almost the same
+  time, every conversation now notifies the operators. On a woowtechbot / MausBot connection, empty "Human Handoff
+  Keywords" now mean the built-in list: such messages are handed over without asking the bot.
+- **Databases that already have Live Chat AI installed must be upgraded with `scripts/upgrade.sh --update-modules`.**
+  Do not run plain `scripts/upgrade.sh` first and do not plan to press Upgrade in Apps afterwards. The new version needs
+  new database columns; until the module is upgraded, not only Live Chat but, with Website installed, every website
+  page and the login page may fail, and the final check of `scripts/upgrade.sh` can then fail and roll the upgrade
+  back. `--update-modules` updates every module of every database and takes minutes per database. It overwrites this
+  module's translations you edited yourself (export them first), and default texts you did not change are put in the
+  site's language. The tenant-cloud profile updates its modules by itself. Databases without Live Chat AI are not
+  affected.
 
 ## 2.2.4 — 2026-12-29
 
