@@ -66,7 +66,7 @@ podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-odoo-admin-
 
 主機上沒有任何資料庫時，`install.sh` 會在 Odoo 啟動前先建好，內容與 Woow PaaS 新開的 Odoo 相同：資料庫
 `odoo`、繁體中文、台北時區、台灣、TWD、不放示範資料。只安裝 Odoo 18 本身的初始模組；`config/woow-addons.lock.json`
-釘選的 10 個 WoowTech 模組放在「應用程式」，需要時自行安裝。只做一次，需要幾分鐘；中途中斷，下次執行會重新建立。已有資料庫的主機不會被更動。
+釘選的 19 個 WoowTech 模組放在「應用程式」，需要時自行安裝。只做一次，需要幾分鐘；中途中斷，下次執行會重新建立。已有資料庫的主機不會被更動。
 要用 Email 登入或改資料庫名稱，第一次執行時加上 `--set WOOW_ODOO_ADMIN_LOGIN=me@example.com`，或
 `--set WOOW_ODOO_DEFAULT_DB=shop --set 'WOOW_ODOO_DB_FILTER=^shop$'`。
 
