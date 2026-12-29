@@ -72,7 +72,7 @@ podman secret inspect --showsecret --format '{{.SecretData}}' odoo18-odoo-admin-
 
 On a host without any database, `install.sh` creates one before Odoo starts, the same way a new Woow
 PaaS Odoo is made: database `odoo`, Traditional Chinese, Asia/Taipei, Taiwan, TWD, no demo data. Only
-what Odoo 18 itself starts with is installed; the ten WoowTech modules pinned in
+what Odoo 18 itself starts with is installed; the 19 WoowTech modules pinned in
 `config/woow-addons.lock.json` wait in *Apps* until you install them. This takes a few minutes, once.
 An interrupted run starts over next time. A host that already has a database is never changed. To sign
 in with an email address, or to use another name, add for example
