@@ -1,12 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2.2.4 — 2026-12-29
 
 - The WoowTech AI modules are downloaded as well, the same set as a Woow PaaS Odoo has: Live Chat AI (`im_livechat_ai`
   18.0.2.3.0), Discuss AI (`woow_ai_contact` 18.0.2.6.0), Project Task AI (`woow_ai_task` 18.0.1.4.0) and their
   add-ons for CRM, Document Management, Portal Discussions, notifications and Snailmail. Each of the three can answer
   through LiteLLM, n8n or a woowtechbot / MausBot bot. They wait in *Apps*; existing databases are not changed.
-
 - Settings engine 2.0.8 (byte-identical to Woow_cockpit `app-settings/`, SHA-256 pinned by the tests): after a settings
   change's `try-restart` reports success, the units are watched for 15 seconds; a unit that stops, fails or is
   restarted again and again by systemd in that time (new settings that make the app exit right after it starts)
