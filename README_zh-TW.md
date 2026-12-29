@@ -118,7 +118,9 @@ scripts/install.sh --set WOOW_ODOO_DEFAULT_DB= --set WOOW_ODOO_ADMIN_LOGIN= \
 `scripts/install.sh`，conf secret 會重新算出並重啟 Odoo。
 模組路徑同時包含映像內的 `/opt/woow/addons`、`/opt/woow/ha-addons` 與主機唯讀掛載的 `/mnt/extra-addons`；預設官方映像沒有前兩者。
 `install.sh` 會從 GitHub 下載 WoowTech 模組到 `~/.local/share/odoo18/woow-addons`，唯讀掛載在最後的 `/opt/woow/public-addons`，
-同名時以你自己的模組為準。模組不會自動安裝，只會出現在「應用程式」。
+同名時以你自己的模組為準。模組不會自動安裝，只會出現在「應用程式」。升級主機時會下載新版模組，
+資料庫裡已經安裝其中的模組時，請用 `scripts/upgrade.sh --update-modules` 升級；沒加這個選項，資料庫仍是舊版，
+模組升級前 Odoo 可能回 500，連登入頁都打不開。
 2.2.0 以前建立的設定檔維持原值，升級後資料庫管理介面照舊顯示。
 PaaS cloud 映像應從有權限的 `paas-odoo-ci` 原始碼及 `Dockerfile.cloud` 建置，透過
 `podman image inspect IMAGE --format '{{index .RepoDigests 0}}'` 取 digest 後填入 `WOOW_ODOO_IMAGE`。

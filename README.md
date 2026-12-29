@@ -131,7 +131,9 @@ The config includes `/opt/woow/addons` and `/opt/woow/ha-addons` for modules bak
 `/mnt/extra-addons` for host modules. The stock image has no `/opt/woow/addons` directory.
 `install.sh` downloads the WoowTech modules from GitHub to `~/.local/share/odoo18/woow-addons` and mounts
 them last at `/opt/woow/public-addons`, so your own copy of a module wins. They are never installed for
-you: they appear in *Apps*.
+you: they appear in *Apps*. An upgrade downloads their new versions. When a database already has one of them installed, upgrade
+with `scripts/upgrade.sh --update-modules`: without it the database keeps the old version, and Odoo can
+answer 500, the login page included, until the module is upgraded.
 Registry credentials belong in Podman's private auth store, never in this env file.
 Settings files written before 2.2.0 keep their values: an upgraded host shows its database manager as before.
 For a PaaS cloud image, build from an authorized `paas-odoo-ci` checkout with its

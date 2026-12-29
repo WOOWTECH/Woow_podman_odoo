@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.5 — 2026-12-30
 
 - Live Chat AI (`im_livechat_ai`) 18.0.2.4.2. While no operator is online, visitors still see the chat button and the
   AI receives them; a visitor who asks for a person is asked for contact details, every internal operator of the
@@ -17,6 +17,9 @@
   module's translations you edited yourself (export them first), and default texts you did not change are put in the
   site's language. The tenant-cloud profile updates its modules by itself. Databases without Live Chat AI are not
   affected.
+- `tests/smoke.sh`, which `scripts/upgrade.sh` runs at the end, no longer leaves its pgvector probe database behind. On
+  a host without any database that made Odoo answer 500 to every request after an upgrade. A probe database that
+  cannot be dropped is now reported as a failure.
 
 ## 2.2.4 — 2026-12-29
 
