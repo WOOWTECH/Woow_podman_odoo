@@ -477,6 +477,7 @@ tests/migrate-model.sh        pins the migration: both rollback strategies, the 
                               empty-database case, the adoption proof (podman/systemctl are shims)
 tests/smoke.sh                post-install checks on a host
 tests/live-first-database.sh  the installer on a disposable host (CI): first install and upgrade
+tests/live-upgrade-rollback.sh  a failed upgrade goes back, on a disposable host (CI)
 tests/lint-repo.sh            credential scan, leaked-value gate, image-pin parity, README checks (CI)
 docs/plans/                   design history, including the hardened deployment this repo grew from
 ```
