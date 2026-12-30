@@ -37,6 +37,7 @@ finish() {
     say "stopped with status $status"
     podman ps -a --format '{{.Names}} {{.Status}}' || true
     if [[ -f $LOG ]]; then echo '--- upgrade.sh, warnings and errors'; grep -aE '^FAIL |WARNING: |ERROR: ' "$LOG" | tail -n 40 || true; fi
+    echo '--- first database'; tail -n 60 "$HOME"/.local/state/woow-quadlet/odoo18/bootstrap/*.log 2>/dev/null || true
     echo '--- odoo-db.service'; journalctl --user -u odoo-db.service -n 40 --no-pager || true
     echo '--- odoo.service'; journalctl --user -u odoo.service -n 80 --no-pager || true
   fi
