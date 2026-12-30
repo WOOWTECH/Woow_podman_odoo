@@ -232,7 +232,9 @@ scripts/upgrade.sh                     # 一般模式可加 --update-modules
 `podman exec odoo18-db dropdb -U odoo --force <名稱>`，它的檔案會留在資料卷）。如果只是模組還沒更新才打不開，加上
 `--update-modules` 就會修好。
 
-升級成功後想退回舊版：回到舊版目錄，先執行舊版的 `scripts/install.sh`，再用升級前的備份執行舊版的
+升級途中不要中斷：按 Ctrl-C 或 SSH 斷線都不會自動退回，請在 `tmux` 裡執行。已經中斷的，照下面的方法手動退回。
+
+升級成功後想退回舊版：回到舊版目錄，先執行舊版的 `scripts/install.sh --no-smoke`，再用升級前的備份執行舊版的
 `scripts/restore.sh`。順序不能對調：舊資料配新模組打不開網頁，還原會自動取消。
 
 tenant 模式在 web 開放前依映像 digest 與 Odoo core 日期檢查升級；新 digest 先核對 addon 來源，執行有時間上限的 `-u all`，完整驗證模組後才寫完成標記。同 digest 跳過，失敗三次或 core 降版則拒絕。tenant 更換映像時一律用 `scripts/upgrade.sh`，先取得升級前備份。

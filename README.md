@@ -276,8 +276,11 @@ it, or, when nobody needs it, run `scripts/backup.sh` and delete it on `/web/dat
 the manager closed: `podman exec odoo18-db dropdb -U odoo --force <name>`; its files stay in the volume). If it broke
 only because its modules were not updated yet, `--update-modules` repairs it.
 
-To undo an upgrade that succeeded, go back to the previous checkout and run its `scripts/install.sh`
-first and then its `scripts/restore.sh` with the pre-upgrade archive. In that order: old data under
+Do not interrupt a running upgrade: Ctrl-C or a lost SSH connection does not put anything back. Run it
+inside `tmux`. If it was interrupted, go back by hand as described next.
+
+To undo an upgrade that succeeded, go back to the previous checkout and run its
+`scripts/install.sh --no-smoke` first and then its `scripts/restore.sh` with the pre-upgrade archive. In that order: old data under
 the new modules does not serve, and the restore would undo itself.
 
 Tenant cloud always checks the image digest and core date before serving. A new digest must pass
