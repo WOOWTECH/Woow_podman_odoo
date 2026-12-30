@@ -58,7 +58,7 @@ systemctl() {
 '''
 
 
-class PackageDir(unittest.TestCase):
+class Checkout(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -105,6 +105,8 @@ cp "$HOME/.config/odoo18/package-dir" "$HOME/observed" 2>/dev/null || :
         target.write_text('#!/bin/bash\nset -eu\n' + code)
         target.chmod(0o700)
 
+
+class PackageDir(Checkout):
     def invoke(self, name, *args, fail='', success=True):
         result = subprocess.run([self.repo / f'scripts/{name}.sh', *args],
                                 env={'PATH': '/usr/bin:/bin', 'HOME': str(self.home),

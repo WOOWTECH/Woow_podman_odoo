@@ -255,8 +255,30 @@ scripts/upgrade.sh                     # generic profile: add --update-modules f
 By default the upgrade takes a backup, saves the installed units, runs `install.sh` and updates
 pgvector where installed. Cockpit switches to the new checkout only after the final smoke test
 passes. If installation, the smoke test or writing `package-dir` fails, the previous path stays as
-it was and the upgrade tries to restore the saved units and restart Odoo. Neither the path nor the
-unit snapshot restores data. Use the pre-upgrade backup to undo a database migration.
+it was and the upgrade tries to restore the saved units and restart Odoo.
+
+With `--update-modules`, any failure after the module update began, a single failed smoke check
+included, also puts every database and its files back to the moment before the upgrade. Know this first:
+
+- Whatever people entered in between is gone from Odoo. It is kept only in the extra backup made just
+  before going back; the upgrade prints its path as `pre-restore archive`. Upgrade at a quiet time.
+- Both backups stay in `~/.local/share/woow-backups/odoo18`. Allow that directory
+  six times the size of one backup while it goes back (a backup is the databases' dumps plus all files,
+  not compressed); afterwards the two backups remain. Without that room the databases are not put
+  back, and the upgrade says so.
+- With `--no-backup` only the units go back. The databases keep what the module update changed; the
+  upgrade says so and tells you whether the login pages still open.
+
+The smoke test opens the login page of every database the host serves (only the one in
+`WOOW_ODOO_DB_FILTER` when that is set). **An old database that is already broken therefore stops every
+upgrade.** Before upgrading, open `/web/login?db=<name>` for each one. If one does not open, repair
+it, or, when nobody needs it, run `scripts/backup.sh` and delete it on `/web/database/manager` (with
+the manager closed: `podman exec odoo18-db dropdb -U odoo --force <name>`; its files stay in the volume). If it broke
+only because its modules were not updated yet, `--update-modules` repairs it.
+
+To undo an upgrade that succeeded, go back to the previous checkout and run its `scripts/install.sh`
+first and then its `scripts/restore.sh` with the pre-upgrade archive. In that order: old data under
+the new modules does not serve, and the restore would undo itself.
 
 Tenant cloud always checks the image digest and core date before serving. A new digest must pass
 installed-addon source checks, a bounded `-u all`, and post-upgrade module verification; the
@@ -279,7 +301,8 @@ path traversal, checksums, real PostgreSQL dumps).
 Generic-profile restore drops and recreates the databases that are in the archive, swaps their filestores, sets the
 database role back to this host's password, and verifies. A failure after the first change restores
 the pre-restore archive it took at the start, and leaves Odoo stopped if even that fails, so it can
-never serve mixed state. Databases that are not in the archive are left alone and reported.
+never serve mixed state. It waits up to three minutes for a database that has only just started, and refuses
+one that is unhealthy or stopped. Databases that are not in the archive are left alone and reported.
 
 Tenant cloud uses staged restore. `restore.sh` stages and switches in one call, retaining the
 previous database and filestore for rollback. To review the stage before switching:

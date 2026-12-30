@@ -20,6 +20,18 @@
 - `tests/smoke.sh`, which `scripts/upgrade.sh` runs at the end, no longer leaves its pgvector probe database behind. On
   a host without any database that made Odoo answer 500 to every request after an upgrade. A probe database that
   cannot be dropped is now reported as a failure.
+- `scripts/upgrade.sh --update-modules` really goes back when the module update or the final check fails: it puts the
+  previous units back, waits for the restarted database and then restores the databases and files from the pre-upgrade
+  backup. Before, a failed module update left the new version running on half-updated databases, and the restore
+  command it printed undid itself; a failed final check put only the units back and still said the previous version was
+  running. **Going back also takes back what people entered after the upgrade began**; it is kept only in the extra
+  backup made at that moment. The two backups need disk space: see Upgrade in the README.
+- With `--no-backup` a failed upgrade now says that the databases were not put back, and whether the login pages open.
+- The final check opens the login page of every database the host serves, also when it serves several. Before, such a
+  host could report "upgrade complete" while every website and login page answered 500. **One old database that is
+  already broken therefore stops every upgrade**: repair it, or back it up and delete it, before you upgrade.
+- `scripts/restore.sh` waits up to three minutes for a database that has only just started, instead of refusing at once.
+  An unhealthy or stopped database is still refused. Restored databases keep the C collation they were created with.
 
 ## 2.2.4 — 2026-12-29
 
