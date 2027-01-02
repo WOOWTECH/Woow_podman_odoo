@@ -235,6 +235,12 @@ if [[ -n $filter ]] && grep -qxF -- "$filter" <<<"$(odoo_databases)"; then
   page=$(curl -sL -m 60 "$url/web/login" || true)
   if [[ $page == *'name="login"'* && $page == *'name="password"'* ]]; then pass "A10 the login page of $filter answers"; else fail "A10 /web/login is not the login page of $filter"; fi
   if [[ $(ql_env_get WOOW_ODOO_LIST_DB True) != True && $page == */web/database/manager* ]]; then fail "A10 the login page offers the database manager"; fi
+elif [[ -z $filter ]]; then
+  # Several databases: / is only the selector, so open the login page of each one in its own session.
+  while IFS= read -r db; do
+    [[ -n $db ]] || continue
+    if odoo_login_page_ok "$url" "$db"; then pass "A10 the login page of $db answers"; else fail "A10 /web/login is not the login page of $db"; fi
+  done <<<"$(odoo_served_databases)"
 fi
 
 # A9 addons are mounted read-only and the host directory keeps its owner

@@ -232,6 +232,28 @@ odoo_addons_check() {
   ql_die "Odoo cannot read $bad (it runs as another uid inside the rootless namespace). Fix: chmod -R o+rX '$dir' (or run install.sh --fix-addon-perms)"
 }
 
+# odoo_served_databases: the databases visitors can open, one per line: the one WOOW_ODOO_DB_FILTER names,
+# or without a filter every database that holds Odoo.
+odoo_served_databases() {
+  local db filter
+  filter=$(ql_env_get WOOW_ODOO_DB_FILTER '')
+  while IFS= read -r db; do
+    [[ -n $db && ( -z $filter || $filter == "^$db\$" ) ]] || continue
+    [[ $(podman exec odoo18-db psql -X -U odoo -d "$db" -Atqc \
+      "SELECT to_regclass('public.ir_module_module') IS NOT NULL" 2>/dev/null) != t ]] || printf '%s\n' "$db"
+  done <<<"$(odoo_databases || true)"
+}
+
+# odoo_login_page_ok <base url> <database>: that database's login page opens. Each call is a new visitor:
+# a session keeps the database it picked first.
+odoo_login_page_ok() {
+  local jar page
+  jar=$(mktemp "${TMPDIR:-/tmp}/odoo-login.XXXXXX") || return 1
+  page=$(curl -sL -m 60 -c "$jar" -b "$jar" "$1/web/login?db=$2" || true)
+  rm -f -- "$jar"
+  [[ $page == *'name="login"'* && $page == *'name="password"'* ]]
+}
+
 # odoo_databases: the Odoo databases (every database except postgres and the templates), one per line
 odoo_databases() {
   if [[ $(ql_env_get WOOW_ODOO_TENANT_CLOUD False) == True ]]; then

@@ -103,8 +103,13 @@ web_was_running=$(podman inspect --format '{{.State.Running}}' odoo18-web 2>/dev
 gateway_was_running=$(podman inspect --format '{{.State.Running}}' odoo18-gateway 2>/dev/null || echo false)
 
 systemctl --user stop odoo.service
-[[ $(podman inspect --format '{{.State.Health.Status}}' odoo18-db 2>/dev/null) == healthy ]] \
-  || ql_die "odoo18-db is not healthy; refusing to restore"
+# A database that was only just (re)started says "starting" until its first health check passes: give it
+# time, as backup.sh does. Any other answer (unhealthy, or no such container) is refused at once.
+case $(podman inspect --format '{{.State.Health.Status}}' odoo18-db 2>/dev/null || echo absent) in
+  healthy) ;;
+  starting) ql_wait_container_healthy odoo18-db 180 || ql_die "odoo18-db did not become healthy within 180 seconds; refusing to restore" ;;
+  *) ql_die "odoo18-db is not healthy; refusing to restore" ;;
+esac
 # The pre-restore snapshot is taken while Odoo is already stopped, so it is one quiesced point in time.
 if [[ $rollback_mode == false ]]; then
   backup_args=()
@@ -159,7 +164,8 @@ for db in "${dbs[@]}"; do
     podman exec odoo18-db createdb -U odoo -O odoo --template=template0 \
       --lc-collate=C --lc-ctype=en_US.utf8 "$db"
   else
-    podman exec odoo18-db createdb -U odoo -O odoo "$db"
+    # Odoo and install.sh create databases with C collation; the cluster default would be en_US.utf8.
+    podman exec odoo18-db createdb -U odoo -O odoo --template=template0 --lc-collate=C "$db"
   fi
   podman exec -i odoo18-db pg_restore -U odoo --exit-on-error --single-transaction -d "$db" <"$stage/databases/$db.dump"
   ql_info "restored database $db"

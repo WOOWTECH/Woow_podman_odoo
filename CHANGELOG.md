@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.2.5 — 2026-12-30
+
+- Live Chat AI (`im_livechat_ai`) 18.0.2.4.2. While no operator is online, visitors still see the chat button and the
+  AI receives them; a visitor who asks for a person is asked for contact details, every internal operator of the
+  channel joins the conversation and is notified, and the AI keeps answering. This is on for every channel whose AI
+  is on and can answer, so AI usage outside office hours goes up; untick "Answer When No Operator Is Online" on the
+  channel's "AI Assistant" tab to keep the old behaviour. When several visitors ask for a person at almost the same
+  time, every conversation now notifies the operators. On a woowtechbot / MausBot connection, empty "Human Handoff
+  Keywords" now mean the built-in list: such messages are handed over without asking the bot.
+- **Databases that already have Live Chat AI installed must be upgraded with `scripts/upgrade.sh --update-modules`.**
+  Do not run plain `scripts/upgrade.sh` first and do not plan to press Upgrade in Apps afterwards. The new version needs
+  new database columns; until the module is upgraded, not only Live Chat but, with Website installed, every website
+  page and the login page may fail, and the final check of `scripts/upgrade.sh` can then fail and roll the upgrade
+  back. `--update-modules` updates every module of every database and takes minutes per database. It overwrites this
+  module's translations you edited yourself (export them first), and default texts you did not change are put in the
+  site's language. The tenant-cloud profile updates its modules by itself. Databases without Live Chat AI are not
+  affected.
+- `tests/smoke.sh`, which `scripts/upgrade.sh` runs at the end, no longer leaves its pgvector probe database behind. On
+  a host without any database that made Odoo answer 500 to every request after an upgrade. A probe database that
+  cannot be dropped is now reported as a failure.
+- `scripts/upgrade.sh --update-modules` really goes back when the module update or the final check fails: it puts the
+  previous units back, waits for the restarted database and then restores the databases and files from the pre-upgrade
+  backup. Before, a failed module update left the new version running on half-updated databases, and the restore
+  command it printed undid itself; a failed final check put only the units back and still said the previous version was
+  running. **Going back also takes back what people entered after the upgrade began**; it is kept only in the extra
+  backup made at that moment. The two backups need disk space: see Upgrade in the README.
+- With `--no-backup` a failed upgrade now says that the databases were not put back, and whether the login pages open.
+- The final check opens the login page of every database the host serves, also when it serves several. Before, such a
+  host could report "upgrade complete" while every website and login page answered 500. **One old database that is
+  already broken therefore stops every upgrade**: repair it, or back it up and delete it, before you upgrade.
+- `scripts/restore.sh` waits up to three minutes for a database that has only just started, instead of refusing at once.
+  An unhealthy or stopped database is still refused. Restored databases keep the C collation they were created with.
+
 ## 2.2.4 — 2026-12-29
 
 - The WoowTech AI modules are downloaded as well, the same set as a Woow PaaS Odoo has: Live Chat AI (`im_livechat_ai`

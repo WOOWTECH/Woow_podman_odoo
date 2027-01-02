@@ -9,9 +9,9 @@
 #
 # Steps: backup -> save the installed units -> scripts/install.sh (pulls the new pinned images before
 # any unit changes) -> ALTER EXTENSION vector UPDATE where pgvector is installed -> optional module
-# update -> tests/smoke.sh. When install or smoke fails, the saved units are put back and Odoo is
-# restarted on the previous images. A database that a newer Odoo has already migrated is not rolled
-# back: restore the pre-upgrade archive with scripts/restore.sh.
+# update -> tests/smoke.sh. When any of them fails, the saved units are put back and Odoo is restarted
+# on the previous images and modules. When the module update had already begun, the databases and files
+# are put back from the pre-upgrade backup too (scripts/restore.sh first saves the state it replaces).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -22,7 +22,7 @@ REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 # shellcheck source=odoo-helpers.sh
 . "$REPO/scripts/odoo-helpers.sh"
 
-update_modules=0 no_backup=0
+update_modules=0 no_backup=0 update_started=0 update_failed=0
 while (($#)); do
   case $1 in
     --update-modules) update_modules=1 ;;
@@ -60,13 +60,15 @@ if ODOO_UPGRADE_AUTHORIZED=1 "$REPO/scripts/install.sh" --no-smoke; then
     while IFS= read -r db; do
       [[ -n $db ]] || continue
       ql_info "updating modules in $db (this takes a while)"
+      update_started=1
       podman exec odoo18-web odoo -c /etc/odoo/odoo.conf -d "$db" -u all --stop-after-init --no-http \
-        || ql_die "module update failed for $db; restore the pre-upgrade backup with scripts/restore.sh (${data:-no backup was taken})"
+        || { ql_warn "module update failed for $db; see the lines above"; update_failed=1; break; }
     done < <(odoo_databases || true)
-    systemctl --user restart odoo.service
-    app_wait_healthy odoo18-web 600 odoo.service
+    if ((update_failed == 0)); then
+      systemctl --user restart odoo.service && ql_wait_container_healthy odoo18-web 600 || update_failed=1
+    fi
   fi
-  if "$REPO/tests/smoke.sh" && odoo_record_package_dir; then
+  if ((update_failed == 0)) && "$REPO/tests/smoke.sh" && odoo_record_package_dir; then
     ql_info "upgrade complete (unit snapshot: $snap)"
     exit 0
   fi
@@ -78,7 +80,32 @@ systemctl --user restart odoo-db.service odoo.service || true
 if [[ -f $HOME/.config/containers/systemd/odoo-gateway.container ]]; then
   systemctl --user start odoo-gateway.service || true
 fi
+# The units are the previous ones again, but Odoo commits module by module: the databases may already
+# belong to the new version. restore.sh needs the previous units, so it runs only now, and only once the
+# database that was restarted above accepts connections again.
+data_state=''
+if ((update_started)); then
+  if [[ -n $data ]]; then
+    ql_warn "the module update had already changed the databases; putting back the pre-upgrade backup"
+    if ! ql_wait_container_healthy odoo18-db 180 || ! "$REPO/scripts/restore.sh" --archive "$data" --confirm-restore "$APP"; then
+      ql_die "the units were rolled back, but the databases were not: they may still hold the new version. When odoo18-db is healthy, run from the previous checkout: scripts/restore.sh --archive $data --confirm-restore $APP"
+    fi
+  else
+    data_state='. The databases were NOT put back: the module update had already changed them and no backup was taken (--no-backup)'
+  fi
+fi
 if ql_wait_container_healthy odoo18-web 300 && "$REPO/tests/smoke.sh" --quick; then
+  url=http://$(app_local_host "$(ql_env_get WOOW_ODOO_BIND)"):$(ql_env_get WOOW_ODOO_PORT) closed=''
+  while IFS= read -r db; do
+    [[ -z $db ]] || odoo_login_page_ok "$url" "$db" || closed+=" $db"
+  done <<<"$(odoo_served_databases)"
+  if [[ -n $closed ]]; then
+    ql_die "upgrade failed; the previous version is running again, but the login page of these databases does not open:$closed$data_state. If it did not open before the upgrade either, see Upgrade in the README"
+  fi
+  [[ -z $data_state ]] || ql_die "upgrade failed; the previous version is running again and the login pages open$data_state"
   ql_die "upgrade failed and was rolled back; the previous version is running again"
 fi
-ql_die "upgrade failed and the rollback is unhealthy too. Restore data with: scripts/restore.sh --archive ${data:-<backup>} --confirm-restore $APP"
+if [[ -n $data ]]; then
+  ql_die "upgrade failed and the rollback is unhealthy too. Restore data with: scripts/restore.sh --archive $data --confirm-restore $APP"
+fi
+ql_die "upgrade failed and the rollback is unhealthy too; see: journalctl --user -u odoo.service -n 100${data_state:-. No backup was taken (--no-backup)}"
